@@ -28,3 +28,20 @@ python -m http.server 8080
 ```
 
 Then open `http://localhost:8080` in your browser and drop a video or `.SRT` / `.GPX` file.
+
+## Credits & Acknowledgments
+
+This project is 100% client-side and relies on the following open-source libraries, map providers, and specifications:
+
+- **[Leaflet.js](https://leafletjs.com/)** (`v1.9.4`) — Interactive 2D map rendering, polylines, markers, and overlays.
+- **[mp4box.js](https://github.com/gpac/mp4box.js)** (`v0.5.2`) — Chunked client-side MP4 box parsing and sample extraction.
+- **Map Tile Providers:**
+  - **[OpenStreetMap](https://www.openstreetmap.org/copyright)** — Standard street map tiles.
+  - **[Esri World Imagery](https://www.esri.com/)** & **Esri Reference** — Satellite imagery and place labels.
+  - **[OpenTopoMap](https://opentopomap.org/)** — Topographic and contour terrain tiles.
+- **Typography ([Google Fonts](https://fonts.google.com/)):**
+  - **Instrument Serif**, **DM Sans**, and **IBM Plex Mono**.
+- **Telemetry Specifications:**
+  - **[GoPro GPMF](https://github.com/gopro/gpmf-parser)** (`gpmd` binary KLV metadata format).
+  - **DJI** subtitle telemetry (`tx3g` / `.SRT`), **NMEA 0183**, and **GPX**.
+
