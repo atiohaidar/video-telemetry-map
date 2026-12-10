@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Action Cam &amp; Drone Telemetry Map</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Leaflet CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" />
+            <path d="M3 7l6 3" />
+            <path d="M21 7l-6 3" />
+            <path d="M3 17l6 -3" />
+            <path d="M21 17l-6 -3" />
+            <circle cx="3" cy="7" r="2" />
+            <circle cx="21" cy="7" r="2" />
+            <circle cx="3" cy="17" r="2" />
+            <circle cx="21" cy="17" r="2" />
+          </svg>
+        </div>
+        <div>
+          <h1>Telemetry Flight Viewer</h1>
+          <span class="subtitle">DJI, GoPro (GPMF), NMEA &amp; GPX/SRT Sync</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div id="statusPill" class="status-pill status-idle">
+          <span class="status-dot"></span>
+          <span id="statusText">Ready — Drop MP4/MOV, SRT or GPX</span>
+        </div>
+
+        <label class="btn btn-primary" for="videoInput">
+          <span>Select Video</span>
+          <input id="videoInput" type="file" accept=".mp4,.mov,video/mp4,video/quicktime" hidden />
+        </label>
+
+        <label class="btn btn-secondary" for="srtInput" title="Load companion .SRT or .GPX file">
+          <span>Load .SRT / .GPX</span>
+          <input id="srtInput" type="file" accept=".srt,.gpx,text/plain,application/gpx+xml" hidden />
+        </label>
+      </div>
+    </header>
+
+    <!-- Progress Bar -->
+    <div id="progressBarTrack" class="progress-track hidden" aria-hidden="true">
+      <div id="progressBarFill" class="progress-fill" style="width: 0%"></div>
+    </div>
+
+    <!-- Main Split-Screen Workspace -->
+    <main class="workspace">
+      <!-- Left Panel: Video + HUD -->
+      <section class="panel-left" id="dropZone">
+        <!-- Drag & Drop Overlay -->
+        <div id="dropOverlay" class="drop-overlay hidden">
+          <div class="drop-overlay-card">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+            <p>Drop <strong>.MP4 / .MOV</strong>, <strong>.SRT</strong>, or <strong>.GPX</strong> file here</p>
+            <span>Streamed locally in chunks — zero upload, zero RAM overload</span>
+          </div>
+        </div>
+
+        <!-- Video Stage -->
+        <div class="video-stage">
+          <div id="emptyState" class="empty-state">
+            <div class="empty-icon">
+              <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <polygon points="23 7 16 12 23 17 23 7" />
+                <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+              </svg>
+            </div>
+            <h2>Load a Drone or Action Cam Video</h2>
+            <p>
+              Drag &amp; drop an <code>.MP4</code> or <code>.MOV</code> file anywhere here, or click
+              <strong>Select Video</strong> above.
+            </p>
+            <p class="empty-hint">
+              Supports DJI subtitles, GoPro <code>gpmd</code> GPS, NMEA dashcams/drones, or companion
+              <code>.SRT</code> / <code>.GPX</code> files — 100% client-side.
+            </p>
+          </div>
+
+          <video id="videoPlayer" class="video-player hidden" controls playsinline></video>
+        </div>
+
+        <!-- Alert / Error Banner (e.g. No Subtitle Track) -->
+        <div id="alertBanner" class="alert-banner hidden" role="alert">
+          <div class="alert-content">
+            <strong id="alertTitle">No embedded GPS track found</strong>
+            <p id="alertMessage"></p>
+          </div>
+          <label class="btn btn-warning btn-sm" for="srtInput">Load .SRT / .GPX</label>
+        </div>
+
+        <!-- Live Telemetry HUD Cards -->
+        <div class="hud-section">
+          <div class="hud-header">
+            <h2>Live Telemetry HUD</h2>
+            <span id="trackMeta" class="track-meta">No telemetry loaded</span>
+          </div>
+
+          <div class="hud-grid">
+            <div class="hud-card">
+              <span class="hud-label">Latitude</span>
+              <span id="hudLat" class="hud-value mono">—</span>
+            </div>
+            <div class="hud-card">
+              <span class="hud-label">Longitude</span>
+              <span id="hudLon" class="hud-value mono">—</span>
+            </div>
+            <div class="hud-card">
+              <span class="hud-label">Altitude</span>
+              <span id="hudAlt" class="hud-value mono">—</span>
+            </div>
+            <div class="hud-card">
+              <span class="hud-label">Speed</span>
+              <span id="hudSpeed" class="hud-value mono">—</span>
+            </div>
+            <div class="hud-card">
+              <span class="hud-label">Heading</span>
+              <span id="hudHeading" class="hud-value mono">—</span>
+            </div>
+            <div class="hud-card">
+              <span class="hud-label">Satellites</span>
+              <span id="hudSats" class="hud-value mono">—</span>
+            </div>
+            <div class="hud-card">
+              <span class="hud-label">Timestamp</span>
+              <span id="hudTime" class="hud-value mono">00:00.0</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Panel: Interactive Leaflet Map -->
+      <section class="panel-right">
+        <div id="map" class="map-container"></div>
+
+        <!-- Map Floating Controls -->
+        <div class="map-controls">
+          <button id="btnFollow" class="map-btn active" type="button" title="Keep map centered on drone">
+            Follow Drone: ON
+          </button>
+          <button id="btnFitBounds" class="map-btn" type="button" title="Zoom to full flight path" disabled>
+            Fit Route
+          </button>
+        </div>
+
+        <!-- Map Route Summary Overlay -->
+        <div id="routeSummary" class="route-summary hidden">
+          <div class="summary-item">
+            <span class="summary-label">Points</span>
+            <span id="sumPoints" class="summary-val mono">0</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">Max Alt</span>
+            <span id="sumMaxAlt" class="summary-val mono">—</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">Max Speed</span>
+            <span id="sumMaxSpeed" class="summary-val mono">—</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">Distance</span>
+            <span id="sumDistance" class="summary-val mono">—</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Libraries (Zero Backend, Zero WASM) -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script src="https://cdn.jsdelivr.net/npm/mp4box@0.5.2/dist/mp4box.all.min.js"></script>
+
+  <!-- App Modules -->
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>
