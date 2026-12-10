@@ -5,6 +5,7 @@
 import { extractTelemetryFromMp4 } from './mp4Extractor.js';
 import { parseSrtContent, parseGpxContent } from './telemetryParser.js';
 import { FlightMapSync, formatTimestamp } from './mapSync.js';
+import { TimelineChart } from './timelineChart.js';
 
 // DOM Elements
 const videoInput = document.getElementById('videoInput');
@@ -31,21 +32,54 @@ const hudAlt = document.getElementById('hudAlt');
 const hudSpeed = document.getElementById('hudSpeed');
 const hudHeading = document.getElementById('hudHeading');
 const hudSats = document.getElementById('hudSats');
+const cardVSpeed = document.getElementById('cardVSpeed');
+const hudVSpeed = document.getElementById('hudVSpeed');
+const cardDist = document.getElementById('cardDist');
+const hudDist = document.getElementById('hudDist');
+const cardGForce = document.getElementById('cardGForce');
+const hudGForce = document.getElementById('hudGForce');
 const hudTime = document.getElementById('hudTime');
+
+const exifStrip = document.getElementById('exifStrip');
+const exifText = document.getElementById('exifText');
+const timelineSection = document.getElementById('timelineSection');
+const timelineCanvas = document.getElementById('timelineCanvas');
+const timelineHover = document.getElementById('timelineHover');
+const legendAlt = document.getElementById('legendAlt');
+const legendSpd = document.getElementById('legendSpd');
 
 const btnFollow = document.getElementById('btnFollow');
 const btnFitBounds = document.getElementById('btnFitBounds');
 const mapLayerSelect = document.getElementById('mapLayerSelect');
 const routeColorSelect = document.getElementById('routeColorSelect');
+const btnEstHeading = document.getElementById('btnEstHeading');
+const fovSelect = document.getElementById('fovSelect');
+const tiltControlWrap = document.getElementById('tiltControlWrap');
+const tiltSlider = document.getElementById('tiltSlider');
+const tiltLabel = document.getElementById('tiltLabel');
 const routeSummary = document.getElementById('routeSummary');
 const sumPoints = document.getElementById('sumPoints');
 const sumMaxAlt = document.getElementById('sumMaxAlt');
 const sumMaxSpeed = document.getElementById('sumMaxSpeed');
 const sumDistance = document.getElementById('sumDistance');
+const sumHomeItem = document.getElementById('sumHomeItem');
+const sumMaxHome = document.getElementById('sumMaxHome');
 const sumPace = document.getElementById('sumPace');
 
 let currentObjectUrl = null;
 let currentAbortController = null;
+
+// Initialize Interactive Altitude & Speed Timeline Chart
+const timelineChart = new TimelineChart({
+  canvas: timelineCanvas,
+  container: timelineSection,
+  hoverReadout: timelineHover,
+  onSeek: (timeSec) => {
+    if (videoPlayer && Number.isFinite(timeSec)) {
+      videoPlayer.currentTime = timeSec;
+    }
+  },
+});
 
 // Initialize Map & Video Sync
 const mapSync = new FlightMapSync({
@@ -81,20 +115,37 @@ function hideAlert() {
 }
 
 function resetHud() {
-  hudLat.textContent = '—';
-  hudLon.textContent = '—';
-  hudAlt.textContent = '—';
-  hudSpeed.textContent = '—';
-  hudHeading.textContent = '—';
-  hudSats.textContent = '—';
+  hudLat.textContent = '-';
+  hudLon.textContent = '-';
+  hudAlt.textContent = '-';
+  hudSpeed.textContent = '-';
+  hudHeading.textContent = '-';
+  hudSats.textContent = '-';
+  hudVSpeed.textContent = '-';
+  hudVSpeed.className = 'hud-value mono';
+  hudDist.textContent = '-';
+  hudGForce.textContent = '-';
   hudTime.textContent = '00:00.0';
+  cardVSpeed.classList.add('hidden');
+  cardDist.classList.add('hidden');
+  cardGForce.classList.add('hidden');
+  exifStrip.classList.add('hidden');
+  exifText.textContent = '';
+  timelineChart.clear();
+  sumHomeItem.classList.add('hidden');
   trackMeta.textContent = 'No telemetry loaded';
   routeSummary.classList.add('hidden');
   btnFitBounds.disabled = true;
+  btnEstHeading.disabled = true;
+  btnEstHeading.classList.remove('hidden', 'active');
+  btnEstHeading.textContent = 'Est. Heading: OFF';
+  fovSelect.classList.add('hidden');
+  tiltControlWrap.classList.add('hidden');
+  mapSync.setShowEstimatedHeading(false);
 }
 
 function formatCompass(deg) {
-  if (!Number.isFinite(deg)) return '—';
+  if (!Number.isFinite(deg)) return '-';
   const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
   const idx = Math.round((((deg % 360) + 360) % 360) / 45) % 8;
   return `${Math.round(deg)}° ${dirs[idx]}`;
@@ -104,11 +155,44 @@ function updateHud(pt) {
   if (!pt) return;
   hudLat.textContent = pt.lat.toFixed(6);
   hudLon.textContent = pt.lon.toFixed(6);
-  hudAlt.textContent = pt.alt !== null ? `${pt.alt.toFixed(1)} m` : '—';
-  hudSpeed.textContent = pt.speedKmh !== null ? `${pt.speedKmh.toFixed(1)} km/h` : '—';
-  hudHeading.textContent = pt.headingDeg != null ? formatCompass(pt.headingDeg) : '—';
-  hudSats.textContent = pt.sats !== null ? String(pt.sats) : '—';
+  hudAlt.textContent = pt.alt !== null ? `${pt.alt.toFixed(1)} m` : '-';
+  hudSpeed.textContent = pt.speedKmh !== null ? `${pt.speedKmh.toFixed(1)} km/h` : '-';
+  if (pt.headingVisible && pt.headingDeg != null) {
+    const base = formatCompass(pt.headingDeg);
+    hudHeading.textContent = pt.headingSource === 'sensor' ? base : `~${base} (est.)`;
+  } else {
+    hudHeading.textContent = '-';
+  }
+  hudSats.textContent = pt.sats !== null ? String(pt.sats) : '-';
+
+  if (pt.vSpeedMs != null) {
+    const sign = pt.vSpeedMs > 0.05 ? '+' : '';
+    const arrow = pt.vSpeedMs > 0.1 ? ' ↑' : pt.vSpeedMs < -0.1 ? ' ↓' : '';
+    hudVSpeed.textContent = `${sign}${pt.vSpeedMs.toFixed(1)} m/s${arrow}`;
+    hudVSpeed.classList.toggle('val-climb', pt.vSpeedMs > 0.1);
+    hudVSpeed.classList.toggle('val-descent', pt.vSpeedMs < -0.1);
+  } else {
+    hudVSpeed.textContent = '-';
+    hudVSpeed.classList.remove('val-climb', 'val-descent');
+  }
+
+  hudDist.textContent = pt.distM != null ? `${pt.distM.toFixed(1)} m` : '-';
+  hudGForce.textContent = pt.gForce != null ? `${pt.gForce.toFixed(2)} G` : '-';
   hudTime.textContent = formatTimestamp(pt.time);
+
+  // Camera EXIF strip (only fields that exist)
+  const exifParts = [];
+  if (pt.aperture) exifParts.push(pt.aperture);
+  if (pt.shutter) exifParts.push(pt.shutter);
+  if (pt.iso != null) exifParts.push(`ISO ${pt.iso}`);
+  if (pt.ev != null) exifParts.push(`EV ${pt.ev}`);
+  if (pt.colorTemp) exifParts.push(pt.colorTemp);
+  if (pt.colorMode) exifParts.push(pt.colorMode);
+  if (exifParts.length > 0) {
+    exifText.textContent = exifParts.join('  ·  ');
+  }
+
+  timelineChart.setPlayhead(pt.time);
 }
 
 function applyTelemetryResult(points, summary, sourceLabel) {
@@ -124,18 +208,64 @@ function applyTelemetryResult(points, summary, sourceLabel) {
   }
 
   hideAlert();
+  mapSync.setShowEstimatedHeading(false);
   const routeStats = mapSync.setRoute(points, summary);
+
+  // Configure heading / projection controls based on whether real sensor heading exists
+  if (routeStats.hasRealHeading) {
+    btnEstHeading.classList.add('hidden');
+    fovSelect.classList.remove('hidden');
+    tiltControlWrap.classList.remove('hidden');
+  } else {
+    btnEstHeading.classList.remove('hidden', 'active');
+    btnEstHeading.disabled = false;
+    btnEstHeading.textContent = 'Est. Heading: OFF';
+    fovSelect.classList.add('hidden');
+    tiltControlWrap.classList.add('hidden');
+  }
+
+  // Update Auto FOV option label if focal length was detected in telemetry
+  const autoOption = fovSelect.querySelector('option[value="auto"]');
+  if (autoOption) {
+    if (summary.detectedHfovDeg != null && summary.detectedFocalMm != null) {
+      autoOption.textContent = `FOV: Auto (${summary.detectedFocalMm.toFixed(0)}mm / ${Math.round(summary.detectedHfovDeg)}°)`;
+    } else {
+      autoOption.textContent = 'FOV: Auto (82° default)';
+    }
+  }
 
   btnFitBounds.disabled = false;
   trackMeta.textContent = `${sourceLabel} • ${points.length.toLocaleString()} pts`;
 
   sumPoints.textContent = points.length.toLocaleString();
-  sumMaxAlt.textContent = summary.maxAltM !== null ? `${summary.maxAltM.toFixed(1)} m` : '—';
-  sumMaxSpeed.textContent = summary.maxSpeedKmh !== null ? `${summary.maxSpeedKmh.toFixed(1)} km/h` : '—';
+  sumMaxAlt.textContent = summary.maxAltM !== null ? `${summary.maxAltM.toFixed(1)} m` : '-';
+  sumMaxSpeed.textContent = summary.maxSpeedKmh !== null ? `${summary.maxSpeedKmh.toFixed(1)} km/h` : '-';
   sumDistance.textContent =
     summary.totalDistanceM >= 1000
       ? `${(summary.totalDistanceM / 1000).toFixed(2)} km`
       : `${Math.round(summary.totalDistanceM)} m`;
+
+  if (summary.maxDistHomeM != null) {
+    sumMaxHome.textContent =
+      summary.maxDistHomeM >= 1000
+        ? `${(summary.maxDistHomeM / 1000).toFixed(2)} km`
+        : `${summary.maxDistHomeM.toFixed(1)} m`;
+    sumHomeItem.classList.remove('hidden');
+  } else {
+    sumHomeItem.classList.add('hidden');
+  }
+
+  // Show/hide optional sensor-only HUD cards & EXIF strip
+  cardVSpeed.classList.toggle('hidden', !summary.hasVerticalSpeed);
+  cardDist.classList.toggle('hidden', summary.maxDistHomeM == null);
+  cardGForce.classList.toggle('hidden', !summary.hasGForce);
+  exifStrip.classList.toggle('hidden', !summary.hasCameraExif);
+
+  // Update Flight Profile Timeline Chart
+  timelineChart.setData(points);
+  legendAlt.classList.toggle('hidden', !timelineChart.hasAlt);
+  legendSpd.classList.toggle('hidden', !timelineChart.hasSpeed);
+
   sumPace.textContent = `Dots ${routeStats.dotIntervalSec}s • ${routeStats.dwellCount} hover`;
   routeSummary.classList.remove('hidden');
 
@@ -304,4 +434,33 @@ mapLayerSelect.addEventListener('change', (e) => {
 
 routeColorSelect.addEventListener('change', (e) => {
   mapSync.setRouteColorMode(e.target.value);
+});
+
+btnEstHeading.addEventListener('click', () => {
+  const next = !mapSync.showEstimatedHeading;
+  mapSync.setShowEstimatedHeading(next);
+  btnEstHeading.classList.toggle('active', next);
+  btnEstHeading.textContent = `Est. Heading: ${next ? 'ON' : 'OFF'}`;
+  fovSelect.classList.toggle('hidden', !next);
+  tiltControlWrap.classList.toggle('hidden', !next);
+});
+
+fovSelect.addEventListener('change', (e) => {
+  const val = e.target.value;
+  if (val === 'off') {
+    mapSync.setProjectionSettings({ enabled: false });
+    tiltSlider.disabled = true;
+  } else if (val === 'auto') {
+    mapSync.setProjectionSettings({ enabled: true, useAuto: true, hfovDeg: 82 });
+    tiltSlider.disabled = false;
+  } else {
+    mapSync.setProjectionSettings({ enabled: true, useAuto: false, hfovDeg: parseFloat(val) });
+    tiltSlider.disabled = false;
+  }
+});
+
+tiltSlider.addEventListener('input', (e) => {
+  const deg = parseFloat(e.target.value);
+  tiltLabel.textContent = `Tilt: ${deg}°`;
+  mapSync.setProjectionSettings({ tiltDeg: deg });
 });

@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
     rel="stylesheet" />
 
   <!-- Leaflet CSS -->
@@ -48,7 +48,7 @@
       <div class="topbar-actions">
         <div id="statusPill" class="status-pill status-idle">
           <span class="status-dot"></span>
-          <span id="statusText">Ready — Drop MP4/MOV, SRT or GPX</span>
+          <span id="statusText">Ready: Drop MP4/MOV, SRT or GPX</span>
         </div>
 
         <label class="btn btn-primary" for="videoInput">
@@ -81,31 +81,52 @@
               <line x1="12" y1="3" x2="12" y2="15" />
             </svg>
             <p>Drop <strong>.MP4 / .MOV</strong>, <strong>.SRT</strong>, or <strong>.GPX</strong> file here</p>
-            <span>Streamed locally in chunks — zero upload, zero RAM overload</span>
+            <span>Streamed locally in chunks, zero upload, zero RAM overload</span>
           </div>
         </div>
 
         <!-- Video Stage -->
         <div class="video-stage">
           <div id="emptyState" class="empty-state">
-            <div class="empty-icon">
-              <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                <polygon points="23 7 16 12 23 17 23 7" />
-                <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
-              </svg>
+            <div class="empty-title-row">
+              <span class="empty-icon-inline" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                  <polygon points="23 7 16 12 23 17 23 7" />
+                  <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+                </svg>
+              </span>
+              <h2>Load a Drone or Action Cam Video</h2>
             </div>
-            <h2>Load a Drone or Action Cam Video</h2>
             <p>
               Drag &amp; drop an <code>.MP4</code> or <code>.MOV</code> file anywhere here, or click
               <strong>Select Video</strong> above.
             </p>
             <p class="empty-hint">
               Supports DJI subtitles, GoPro <code>gpmd</code> GPS, NMEA dashcams/drones, or companion
-              <code>.SRT</code> / <code>.GPX</code> files — 100% client-side.
+              <code>.SRT</code> / <code>.GPX</code> files (100% client-side).
             </p>
           </div>
 
           <video id="videoPlayer" class="video-player hidden" controls playsinline></video>
+        </div>
+
+        <!-- Camera EXIF Strip (shown only when camera exposure metadata exists) -->
+        <div id="exifStrip" class="exif-strip hidden">
+          <span class="exif-tag">CAM</span>
+          <span id="exifText" class="exif-text mono"></span>
+        </div>
+
+        <!-- Interactive Altitude & Speed Timeline Chart -->
+        <div id="timelineSection" class="timeline-section hidden">
+          <div class="timeline-header">
+            <div class="timeline-legend">
+              <span class="legend-title">Flight Profile</span>
+              <span id="legendAlt" class="legend-item"><i class="dot-alt"></i>Altitude</span>
+              <span id="legendSpd" class="legend-item"><i class="dot-spd"></i>Speed</span>
+            </div>
+            <span id="timelineHover" class="timeline-hover mono">Click chart to seek</span>
+          </div>
+          <canvas id="timelineCanvas" class="timeline-canvas"></canvas>
         </div>
 
         <!-- Alert / Error Banner (e.g. No Subtitle Track) -->
@@ -127,27 +148,39 @@
           <div class="hud-grid">
             <div class="hud-card">
               <span class="hud-label">Latitude</span>
-              <span id="hudLat" class="hud-value mono">—</span>
+              <span id="hudLat" class="hud-value mono">-</span>
             </div>
             <div class="hud-card">
               <span class="hud-label">Longitude</span>
-              <span id="hudLon" class="hud-value mono">—</span>
+              <span id="hudLon" class="hud-value mono">-</span>
             </div>
             <div class="hud-card">
               <span class="hud-label">Altitude</span>
-              <span id="hudAlt" class="hud-value mono">—</span>
+              <span id="hudAlt" class="hud-value mono">-</span>
             </div>
             <div class="hud-card">
               <span class="hud-label">Speed</span>
-              <span id="hudSpeed" class="hud-value mono">—</span>
+              <span id="hudSpeed" class="hud-value mono">-</span>
             </div>
             <div class="hud-card">
               <span class="hud-label">Heading</span>
-              <span id="hudHeading" class="hud-value mono">—</span>
+              <span id="hudHeading" class="hud-value mono">-</span>
             </div>
             <div class="hud-card">
               <span class="hud-label">Satellites</span>
-              <span id="hudSats" class="hud-value mono">—</span>
+              <span id="hudSats" class="hud-value mono">-</span>
+            </div>
+            <div id="cardVSpeed" class="hud-card hidden">
+              <span class="hud-label">V.Speed</span>
+              <span id="hudVSpeed" class="hud-value mono">-</span>
+            </div>
+            <div id="cardDist" class="hud-card hidden">
+              <span class="hud-label">Home Dist</span>
+              <span id="hudDist" class="hud-value mono">-</span>
+            </div>
+            <div id="cardGForce" class="hud-card hidden">
+              <span class="hud-label">G-Force</span>
+              <span id="hudGForce" class="hud-value mono">-</span>
             </div>
             <div class="hud-card">
               <span class="hud-label">Timestamp</span>
@@ -182,6 +215,25 @@
           </button>
         </div>
 
+        <!-- Camera Footprint Projection Controls -->
+        <div id="projectionControls" class="projection-controls">
+          <button id="btnEstHeading" class="map-btn" type="button" title="No compass/yaw in file; toggle GPS movement direction prediction" disabled>
+            Est. Heading: OFF
+          </button>
+          <select id="fovSelect" class="map-select hidden" title="Camera lens FOV projection">
+            <option value="auto" selected>FOV: Auto (82° default)</option>
+            <option value="110">FOV: Ultra-Wide (110°)</option>
+            <option value="82">FOV: Wide (82°)</option>
+            <option value="65">FOV: Linear (65°)</option>
+            <option value="30">FOV: Tele (30°)</option>
+            <option value="off">Projection: OFF</option>
+          </select>
+          <label id="tiltControlWrap" class="tilt-control hidden" title="Camera pitch/tilt angle (-90° straight down)">
+            <span id="tiltLabel" class="mono">Tilt: -35°</span>
+            <input id="tiltSlider" type="range" min="-90" max="-10" step="5" value="-35" />
+          </label>
+        </div>
+
         <!-- Map Route Summary Overlay -->
         <div id="routeSummary" class="route-summary hidden">
           <div class="summary-item">
@@ -190,19 +242,23 @@
           </div>
           <div class="summary-item">
             <span class="summary-label">Max Alt</span>
-            <span id="sumMaxAlt" class="summary-val mono">—</span>
+            <span id="sumMaxAlt" class="summary-val mono">-</span>
           </div>
           <div class="summary-item">
             <span class="summary-label">Max Speed</span>
-            <span id="sumMaxSpeed" class="summary-val mono">—</span>
+            <span id="sumMaxSpeed" class="summary-val mono">-</span>
           </div>
           <div class="summary-item">
             <span class="summary-label">Distance</span>
-            <span id="sumDistance" class="summary-val mono">—</span>
+            <span id="sumDistance" class="summary-val mono">-</span>
+          </div>
+          <div id="sumHomeItem" class="summary-item hidden">
+            <span class="summary-label">Max Home</span>
+            <span id="sumMaxHome" class="summary-val mono">-</span>
           </div>
           <div class="summary-item">
             <span class="summary-label">Pace</span>
-            <span id="sumPace" class="summary-val mono">—</span>
+            <span id="sumPace" class="summary-val mono">-</span>
           </div>
         </div>
       </section>

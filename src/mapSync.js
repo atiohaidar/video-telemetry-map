@@ -35,6 +35,49 @@ function chooseDotIntervalSec(durationSec) {
   return Math.max(60, Math.ceil(durationSec / 100));
 }
 
+const EARTH_RADIUS_M = 6371000;
+
+function projectPointMeters(lat, lon, distM, bearingDeg) {
+  const brg = (bearingDeg * Math.PI) / 180;
+  const latRad = (lat * Math.PI) / 180;
+  const dLat = (distM * Math.cos(brg)) / EARTH_RADIUS_M;
+  const dLon = (distM * Math.sin(brg)) / (EARTH_RADIUS_M * Math.cos(latRad));
+  return [lat + (dLat * 180) / Math.PI, lon + (dLon * 180) / Math.PI];
+}
+
+/**
+ * Project a 16:9 camera's 4 corners and center sightline onto the ground plane.
+ */
+export function computeGroundFootprint({ lat, lon, altM, headingDeg, hfovDeg, tiltDeg }) {
+  const effAlt = altM != null && altM > 1.5 ? altM : 30;
+  const maxDist = Math.min(600, effAlt * 12);
+
+  const halfH = (hfovDeg * Math.PI) / 360;
+  const vfovRad = 2 * Math.atan(Math.tan(halfH) * (9 / 16));
+  const halfV = vfovRad / 2;
+  const tiltRad = (tiltDeg * Math.PI) / 180;
+
+  const projectRay = (yawOffRad, pitchRad) => {
+    // Clamp pitch below -4 deg so rays near horizon don't shoot to infinity
+    const clampedPitch = Math.min((-4 * Math.PI) / 180, pitchRad);
+    const forwardDist = Math.max(0.5, Math.min(maxDist, effAlt / Math.tan(-clampedPitch)));
+    const lateralDist = forwardDist * Math.tan(yawOffRad);
+    const range = Math.min(maxDist, Math.hypot(forwardDist, lateralDist));
+    const bearing = headingDeg + (Math.atan2(lateralDist, forwardDist) * 180) / Math.PI;
+    return projectPointMeters(lat, lon, range, bearing);
+  };
+
+  const corners = [
+    projectRay(-halfH, tiltRad + halfV), // top-left (far left)
+    projectRay(halfH, tiltRad + halfV),  // top-right (far right)
+    projectRay(halfH, tiltRad - halfV),  // bottom-right (near right)
+    projectRay(-halfH, tiltRad - halfV), // bottom-left (near left)
+  ];
+  const center = projectRay(0, tiltRad);
+
+  return { corners, center };
+}
+
 export class FlightMapSync {
   /**
    * @param {object} options
@@ -49,8 +92,19 @@ export class FlightMapSync {
     this.points = [];
     this.summary = null;
     this.dwellMarkers = [];
+    this.hasRealHeading = false;
+    this.showEstimatedHeading = false;
     this.followDrone = true;
     this.routeColorMode = 'solid';
+    this.projectionEnabled = true;
+    this.projectionHfovDeg = 82; // 'auto' uses point.hfovDeg when available
+    this.projectionUseAuto = true;
+    this.projectionTiltDeg = -35;
+    this.footprintPolygon = null;
+    this.sightLine = null;
+    this.reticleMarker = null;
+    this.accuracyCircle = null;
+    this.homeMarker = null;
     this.rafId = null;
 
     // Initialize Leaflet Map
@@ -147,6 +201,17 @@ export class FlightMapSync {
     this.followDrone = Boolean(enabled);
   }
 
+  isHeadingActive() {
+    return this.hasRealHeading || this.showEstimatedHeading;
+  }
+
+  setShowEstimatedHeading(enabled) {
+    this.showEstimatedHeading = Boolean(enabled);
+    if (this.points.length > 0) {
+      this.syncAtTime(this.video.currentTime || 0);
+    }
+  }
+
   setBaseLayer(key) {
     const nextLayer = this.baseLayers[key];
     if (!nextLayer || key === this.activeBaseLayerKey) return;
@@ -162,6 +227,17 @@ export class FlightMapSync {
     this.routeColorMode = mode || 'solid';
     if (this.points.length > 0) {
       this._renderRouteLayers(false);
+    }
+  }
+
+  setProjectionSettings({ enabled, hfovDeg, useAuto, tiltDeg }) {
+    if (enabled !== undefined) this.projectionEnabled = Boolean(enabled);
+    if (useAuto !== undefined) this.projectionUseAuto = Boolean(useAuto);
+    if (hfovDeg !== undefined && Number.isFinite(hfovDeg)) this.projectionHfovDeg = hfovDeg;
+    if (tiltDeg !== undefined && Number.isFinite(tiltDeg)) this.projectionTiltDeg = tiltDeg;
+
+    if (this.points.length > 0) {
+      this.syncAtTime(this.video.currentTime || 0);
     }
   }
 
@@ -182,6 +258,11 @@ export class FlightMapSync {
     this.routeLayerGroup.clearLayers();
     this.polyline = null;
     this.droneMarker = null;
+    this.footprintPolygon = null;
+    this.sightLine = null;
+    this.reticleMarker = null;
+    this.accuracyCircle = null;
+    this.homeMarker = null;
   }
 
   /**
@@ -199,6 +280,7 @@ export class FlightMapSync {
 
     this.points = points;
     this.summary = summary;
+    this.hasRealHeading = Boolean(summary?.hasRealHeading);
     return this._renderRouteLayers(true);
   }
 
@@ -206,6 +288,11 @@ export class FlightMapSync {
     this.routeLayerGroup.clearLayers();
     this.polyline = null;
     this.droneMarker = null;
+    this.footprintPolygon = null;
+    this.sightLine = null;
+    this.reticleMarker = null;
+    this.accuracyCircle = null;
+    this.homeMarker = null;
     this.dwellMarkers = [];
 
     const points = this.points;
@@ -357,11 +444,71 @@ export class FlightMapSync {
       zIndexOffset: 1000,
     }).addTo(this.routeLayerGroup);
 
+    // Ground Footprint Polygon + Sightline + Center Reticle
+    this.footprintPolygon = L.polygon([], {
+      color: '#38bdf8',
+      weight: 1.5,
+      dashArray: '5, 5',
+      fillColor: '#38bdf8',
+      fillOpacity: 0.12,
+      interactive: false,
+    }).addTo(this.routeLayerGroup);
+
+    this.sightLine = L.polyline([], {
+      color: '#7dd3fc',
+      weight: 1.5,
+      dashArray: '3, 5',
+      opacity: 0.7,
+      interactive: false,
+    }).addTo(this.routeLayerGroup);
+
+    this.reticleMarker = L.circleMarker([first.lat, first.lon], {
+      radius: 3.5,
+      color: '#ffffff',
+      weight: 1.5,
+      fillColor: '#38bdf8',
+      fillOpacity: 0.9,
+      interactive: false,
+    }).addTo(this.routeLayerGroup);
+
+    // GoPro GPS Accuracy Ring (shown only when GPSP DOP is present)
+    this.accuracyCircle = L.circle([first.lat, first.lon], {
+      radius: 0,
+      color: '#38bdf8',
+      weight: 1,
+      opacity: 0,
+      fillColor: '#38bdf8',
+      fillOpacity: 0,
+      interactive: false,
+    }).addTo(this.routeLayerGroup);
+
+    // Home Point ('H') marker when Distance-from-Home ('D') is present in telemetry
+    if (this.summary?.maxDistHomeM != null) {
+      let homePt = first;
+      for (const p of points) {
+        if (p.distM != null && (homePt.distM == null || p.distM < homePt.distM)) {
+          homePt = p;
+        }
+      }
+      const homeIcon = L.divIcon({
+        className: 'home-marker-icon',
+        html: '<div class="home-badge" title="Home / Takeoff">H</div>',
+        iconSize: [22, 22],
+        iconAnchor: [11, 11],
+      });
+      this.homeMarker = L.marker([homePt.lat, homePt.lon], {
+        icon: homeIcon,
+        zIndexOffset: 600,
+      })
+        .bindTooltip(`Home / Takeoff (D = ${(homePt.distM ?? 0).toFixed(1)}m)`, { direction: 'top' })
+        .addTo(this.routeLayerGroup);
+    }
+
     if (shouldFitBounds) {
       this.fitBounds();
     }
     this.syncAtTime(this.video.currentTime || 0);
-    return { dotIntervalSec, dwellCount: dwells.length };
+    return { dotIntervalSec, dwellCount: dwells.length, hasRealHeading: this.hasRealHeading };
   }
 
   _addClickableMarker(pt, isStart = false, isEnd = false) {
@@ -442,8 +589,19 @@ export class FlightMapSync {
       lon: a.lon + (b.lon - a.lon) * t,
       alt: lerp(a.alt, b.alt),
       speedKmh: lerp(a.speedKmh, b.speedKmh),
+      vSpeedMs: lerp(a.vSpeedMs ?? null, b.vSpeedMs ?? null),
+      distM: lerp(a.distM ?? null, b.distM ?? null),
+      gForce: lerp(a.gForce ?? null, b.gForce ?? null),
+      gpsDop: lerp(a.gpsDop ?? null, b.gpsDop ?? null),
       headingDeg: lerpAngle(a.headingDeg, b.headingDeg),
       headingSource: a.headingSource || b.headingSource || null,
+      hfovDeg: lerp(a.hfovDeg ?? null, b.hfovDeg ?? null),
+      aperture: t < 0.5 ? a.aperture : b.aperture,
+      shutter: t < 0.5 ? a.shutter : b.shutter,
+      iso: t < 0.5 ? a.iso : b.iso,
+      ev: t < 0.5 ? a.ev : b.ev,
+      colorTemp: t < 0.5 ? a.colorTemp : b.colorTemp,
+      colorMode: t < 0.5 ? a.colorMode : b.colorMode,
       sats: t < 0.5 ? a.sats : b.sats,
     };
   }
@@ -455,6 +613,8 @@ export class FlightMapSync {
     const interp = this.interpolateAt(timeSec);
     if (!interp) return;
 
+    const showHeading = this.isHeadingActive() && interp.headingDeg != null;
+
     if (this.droneMarker) {
       this.droneMarker.setLatLng([interp.lat, interp.lon]);
 
@@ -462,7 +622,7 @@ export class FlightMapSync {
       if (markerEl) {
         const rotor = markerEl.querySelector('.drone-heading-rotor');
         if (rotor) {
-          if (interp.headingDeg != null) {
+          if (showHeading) {
             rotor.style.opacity = '1';
             rotor.style.transform = `rotate(${interp.headingDeg.toFixed(1)}deg)`;
           } else {
@@ -476,6 +636,47 @@ export class FlightMapSync {
         if (!bounds.pad(-0.2).contains([interp.lat, interp.lon])) {
           this.map.panTo([interp.lat, interp.lon], { animate: true, duration: 0.25 });
         }
+      }
+    }
+
+    // Update Ground Footprint Projection
+    if (this.footprintPolygon && this.sightLine && this.reticleMarker) {
+      if (this.projectionEnabled && showHeading) {
+        const activeHfov =
+          this.projectionUseAuto && interp.hfovDeg != null
+            ? interp.hfovDeg
+            : this.projectionHfovDeg;
+
+        const { corners, center } = computeGroundFootprint({
+          lat: interp.lat,
+          lon: interp.lon,
+          altM: interp.alt,
+          headingDeg: interp.headingDeg,
+          hfovDeg: activeHfov,
+          tiltDeg: this.projectionTiltDeg,
+        });
+
+        this.footprintPolygon.setLatLngs(corners);
+        this.footprintPolygon.setStyle({ opacity: 0.85, fillOpacity: 0.12 });
+        this.sightLine.setLatLngs([[interp.lat, interp.lon], center]);
+        this.sightLine.setStyle({ opacity: 0.7 });
+        this.reticleMarker.setLatLng(center);
+        this.reticleMarker.setStyle({ opacity: 0.95, fillOpacity: 0.9 });
+      } else {
+        this.footprintPolygon.setStyle({ opacity: 0, fillOpacity: 0 });
+        this.sightLine.setStyle({ opacity: 0 });
+        this.reticleMarker.setStyle({ opacity: 0, fillOpacity: 0 });
+      }
+    }
+
+    // Update GoPro GPS Accuracy Ring (GPSP DOP)
+    if (this.accuracyCircle) {
+      if (interp.gpsDop != null) {
+        this.accuracyCircle.setLatLng([interp.lat, interp.lon]);
+        this.accuracyCircle.setRadius(Math.max(1, interp.gpsDop * 2.5));
+        this.accuracyCircle.setStyle({ opacity: 0.45, fillOpacity: 0.08 });
+      } else {
+        this.accuracyCircle.setStyle({ opacity: 0, fillOpacity: 0 });
       }
     }
 
@@ -500,7 +701,10 @@ export class FlightMapSync {
     }
 
     if (this.onTelemetryUpdate) {
-      this.onTelemetryUpdate(interp);
+      this.onTelemetryUpdate({
+        ...interp,
+        headingVisible: showHeading,
+      });
     }
   }
 }

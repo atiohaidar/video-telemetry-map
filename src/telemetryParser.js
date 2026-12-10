@@ -139,8 +139,17 @@ export function parseTelemetryText(rawText, timestampSec) {
   let alt = null;
   let sats = null;
   let speedKmh = null;
+  let vSpeedMs = null;
   let distM = null;
   let format = null;
+  let focalMm = null;
+  let hfovDeg = null;
+  let aperture = null;
+  let shutter = null;
+  let iso = null;
+  let ev = null;
+  let colorTemp = null;
+  let colorMode = null;
 
   // 1. Try Newer DJI Bracket Format:
   //    [latitude: -6.17539] [longitude: 106.82715] [rel_alt: 45.200 abs_alt: 58.120]
@@ -171,6 +180,43 @@ export function parseTelemetryText(rawText, timestampSec) {
     if (bracketSatsMatch) {
       sats = parseInt(bracketSatsMatch[1], 10);
     }
+
+    const focalMatch = text.match(/\[(?:focal_len|focal)\s*:\s*([+-]?\d+(?:\.\d+)?)\]/i);
+    if (focalMatch) {
+      const rawFocal = parseFloat(focalMatch[1]);
+      if (Number.isFinite(rawFocal) && rawFocal > 0) {
+        // DJI writes tenths of mm (e.g. 240 = 24.0mm, 700 = 70.0mm)
+        focalMm = rawFocal >= 100 ? rawFocal / 10 : rawFocal;
+        const hfovRad = 2 * Math.atan(36 / (2 * focalMm));
+        hfovDeg = (hfovRad * 180) / Math.PI;
+      }
+    }
+
+    const vsBracketMatch = text.match(/\[(?:v_?speed)\s*:\s*([+-]?\d+(?:\.\d+)?)\s*(m\/s)?\]/i);
+    if (vsBracketMatch) vSpeedMs = parseFloat(vsBracketMatch[1]);
+
+    const isoBracket = text.match(/\[iso\s*:\s*(\d+)\]/i);
+    if (isoBracket) iso = parseInt(isoBracket[1], 10);
+
+    const shutterBracket = text.match(/\[shutter\s*:\s*([^\]]+)\]/i);
+    if (shutterBracket) shutter = shutterBracket[1].trim();
+
+    const fnumBracket = text.match(/\[fnum\s*:\s*([+-]?\d+(?:\.\d+)?)\]/i);
+    if (fnumBracket) {
+      const rawF = parseFloat(fnumBracket[1]);
+      if (Number.isFinite(rawF) && rawF > 0) {
+        aperture = `f/${(rawF >= 100 ? rawF / 100 : rawF).toFixed(1).replace(/\.0$/, '')}`;
+      }
+    }
+
+    const evBracket = text.match(/\[ev\s*:\s*([+-]?\d+(?:\.\d+)?)\]/i);
+    if (evBracket) ev = evBracket[1].trim();
+
+    const ctBracket = text.match(/\[ct\s*:\s*(\d+)\]/i);
+    if (ctBracket) colorTemp = `${ctBracket[1]}K`;
+
+    const colorMdBracket = text.match(/\[color_md\s*:\s*([^\]]+)\]/i);
+    if (colorMdBracket) colorMode = colorMdBracket[1].trim();
   } else {
     // 2. Try Classic DJI Format:
     //    GPS (106.8271, -6.1754, 15) ... H 120.5m ... D 450.2m ... H.S 12.4m/s
@@ -201,6 +247,23 @@ export function parseTelemetryText(rawText, timestampSec) {
         const unit = (hsMatch[2] || 'm/s').toLowerCase();
         speedKmh = unit === 'km/h' ? val : val * 3.6;
       }
+
+      const vsMatch = text.match(/\bV\.?S\s*:?\s*([+-]?\d+(?:\.\d+)?)\s*(m\/s)?/i);
+      if (vsMatch) {
+        vSpeedMs = parseFloat(vsMatch[1]);
+      }
+
+      const fClassic = text.match(/\bF\/(\d+(?:\.\d+)?)/i);
+      if (fClassic) aperture = `f/${fClassic[1]}`;
+
+      const ssClassic = text.match(/\bSS\s+(\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)/i);
+      if (ssClassic) shutter = `SS ${ssClassic[1]}`;
+
+      const isoClassic = text.match(/\bISO\s+(\d+)/i);
+      if (isoClassic) iso = parseInt(isoClassic[1], 10);
+
+      const evClassic = text.match(/\bEV\s+([+-]?\d+(?:\.\d+)?)/i);
+      if (evClassic) ev = evClassic[1];
     } else {
       // 3. Generic Labeled Format (Autel, Dashcams, Insta360 SRT, etc.):
       //    e.g., "lat: -6.17539, lon: 106.82715, alt: 45m, speed: 30 km/h"
@@ -248,9 +311,18 @@ export function parseTelemetryText(rawText, timestampSec) {
     alt: Number.isFinite(alt) ? alt : null,
     sats: Number.isFinite(sats) ? sats : null,
     speedKmh: Number.isFinite(speedKmh) ? speedKmh : null,
+    vSpeedMs: Number.isFinite(vSpeedMs) ? vSpeedMs : null,
     headingDeg,
     headingSource,
+    focalMm,
+    hfovDeg,
     distM: Number.isFinite(distM) ? distM : null,
+    aperture,
+    shutter,
+    iso: Number.isFinite(iso) ? iso : null,
+    ev,
+    colorTemp,
+    colorMode,
     format,
   };
 }
@@ -330,6 +402,14 @@ export function normalizeTelemetryPoints(rawPoints, bucketSec = 0.05) {
       if (prev.alt === null && pt.alt !== null) prev.alt = pt.alt;
       if (prev.sats === null && pt.sats !== null) prev.sats = pt.sats;
       if (prev.speedKmh === null && pt.speedKmh !== null) prev.speedKmh = pt.speedKmh;
+      if (prev.vSpeedMs == null && pt.vSpeedMs != null) prev.vSpeedMs = pt.vSpeedMs;
+      if (prev.distM == null && pt.distM != null) prev.distM = pt.distM;
+      if (prev.gForce == null && pt.gForce != null) prev.gForce = pt.gForce;
+      if (prev.gpsDop == null && pt.gpsDop != null) prev.gpsDop = pt.gpsDop;
+      if (prev.aperture == null && pt.aperture != null) prev.aperture = pt.aperture;
+      if (prev.shutter == null && pt.shutter != null) prev.shutter = pt.shutter;
+      if (prev.iso == null && pt.iso != null) prev.iso = pt.iso;
+      if (prev.ev == null && pt.ev != null) prev.ev = pt.ev;
     } else {
       points.push({ ...pt });
     }
@@ -339,6 +419,7 @@ export function normalizeTelemetryPoints(rawPoints, bucketSec = 0.05) {
   let totalDistanceM = 0;
   let maxAltM = null;
   let maxSpeedKmh = null;
+  let maxDistHomeM = null;
 
   for (let i = 0; i < points.length; i++) {
     const curr = points[i];
@@ -365,6 +446,9 @@ export function normalizeTelemetryPoints(rawPoints, bucketSec = 0.05) {
     if (curr.speedKmh !== null && (maxSpeedKmh === null || curr.speedKmh > maxSpeedKmh)) {
       maxSpeedKmh = curr.speedKmh;
     }
+    if (curr.distM != null && (maxDistHomeM === null || curr.distM > maxDistHomeM)) {
+      maxDistHomeM = curr.distM;
+    }
   }
 
   // Backfill initial points' heading if still null by looking ahead to the first moving point
@@ -378,6 +462,12 @@ export function normalizeTelemetryPoints(rawPoints, bucketSec = 0.05) {
   }
 
   const durationSec = points.length > 1 ? points[points.length - 1].time - points[0].time : 0;
+  const firstWithLens = points.find((p) => p.hfovDeg != null);
+  const hasRealHeading = points.some((p) => p.headingSource === 'sensor');
+  const hasVerticalSpeed = points.some((p) => p.vSpeedMs != null);
+  const hasCameraExif = points.some((p) => p.iso != null || p.aperture != null || p.shutter != null || p.ev != null);
+  const hasGForce = points.some((p) => p.gForce != null);
+  const hasGpsDop = points.some((p) => p.gpsDop != null);
 
   return {
     points,
@@ -385,7 +475,15 @@ export function normalizeTelemetryPoints(rawPoints, bucketSec = 0.05) {
       totalDistanceM,
       maxAltM,
       maxSpeedKmh,
+      maxDistHomeM,
       durationSec,
+      hasRealHeading,
+      hasVerticalSpeed,
+      hasCameraExif,
+      hasGForce,
+      hasGpsDop,
+      detectedFocalMm: firstWithLens ? firstWithLens.focalMm : null,
+      detectedHfovDeg: firstWithLens ? firstWithLens.hfovDeg : null,
     },
   };
 }
