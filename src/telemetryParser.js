@@ -348,17 +348,6 @@ export function normalizeTelemetryPoints(rawPoints, bucketSec = 0.05) {
       const segDistM = haversineMeters(prev.lat, prev.lon, curr.lat, curr.lon);
       totalDistanceM += segDistM;
 
-      if (curr.speedKmh === null) {
-        const dt = curr.time - prev.time;
-        if (dt > 0.02) {
-          const computedKmh = (segDistM / dt) * 3.6;
-          // Guard against GPS jump spikes
-          curr.speedKmh = computedKmh <= 250 ? computedKmh : prev.speedKmh ?? 0;
-        } else {
-          curr.speedKmh = prev.speedKmh ?? 0;
-        }
-      }
-
       if (curr.headingDeg == null) {
         if (segDistM >= 0.3) {
           curr.headingDeg = computeBearingDeg(prev.lat, prev.lon, curr.lat, curr.lon);
@@ -368,8 +357,6 @@ export function normalizeTelemetryPoints(rawPoints, bucketSec = 0.05) {
           curr.headingSource = prev.headingSource;
         }
       }
-    } else if (curr.speedKmh === null) {
-      curr.speedKmh = 0;
     }
 
     if (curr.alt !== null && (maxAltM === null || curr.alt > maxAltM)) {

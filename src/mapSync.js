@@ -17,17 +17,53 @@ export class FlightMapSync {
     this.followDrone = true;
     this.rafId = null;
 
-    // Initialize Leaflet Map with OpenStreetMap tiles
+    // Initialize Leaflet Map
     this.map = L.map(mapElementId, {
-      center: [0, 0],
-      zoom: 2,
+      center: [-2.5, 118.0],
+      zoom: 5,
       zoomControl: true,
     });
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    }).addTo(this.map);
+    this.baseLayers = {
+      osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxNativeZoom: 19,
+        maxZoom: 21,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      }),
+      satellite: L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        {
+          maxNativeZoom: 18,
+          maxZoom: 21,
+          attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics',
+        }
+      ),
+      hybrid: L.layerGroup([
+        L.tileLayer(
+          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+          {
+            maxNativeZoom: 18,
+            maxZoom: 21,
+            attribution: 'Tiles &copy; Esri',
+          }
+        ),
+        L.tileLayer(
+          'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+          {
+            maxNativeZoom: 18,
+            maxZoom: 21,
+          }
+        ),
+      ]),
+      topo: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+        maxNativeZoom: 17,
+        maxZoom: 21,
+        attribution: 'Map data: &copy; OpenStreetMap, SRTM | Style: &copy; OpenTopoMap',
+      }),
+    };
+
+    this.activeBaseLayerKey = 'osm';
+    this.baseLayers.osm.addTo(this.map);
 
     this.routeLayerGroup = L.layerGroup().addTo(this.map);
     this.polyline = null;
@@ -75,11 +111,22 @@ export class FlightMapSync {
     this.followDrone = Boolean(enabled);
   }
 
+  setBaseLayer(key) {
+    const nextLayer = this.baseLayers[key];
+    if (!nextLayer || key === this.activeBaseLayerKey) return;
+    const prevLayer = this.baseLayers[this.activeBaseLayerKey];
+    if (prevLayer && this.map.hasLayer(prevLayer)) {
+      this.map.removeLayer(prevLayer);
+    }
+    nextLayer.addTo(this.map);
+    this.activeBaseLayerKey = key;
+  }
+
   fitBounds() {
     if (this.polyline) {
       const bounds = this.polyline.getBounds();
       if (bounds.isValid()) {
-        this.map.fitBounds(bounds, { padding: [36, 36] });
+        this.map.fitBounds(bounds, { padding: [36, 36], maxZoom: 18 });
       }
     }
   }

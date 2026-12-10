@@ -480,6 +480,26 @@ body {
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
+.map-select {
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(17, 24, 39, 0.92);
+  backdrop-filter: blur(8px);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  outline: none;
+}
+
+.map-select:hover,
+.map-select:focus {
+  border-color: var(--border-accent);
+}
+
 .map-btn:hover:not(:disabled) {
   background: rgba(31, 43, 66, 0.95);
   border-color: var(--border-accent);

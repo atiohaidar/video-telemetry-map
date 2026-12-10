@@ -35,6 +35,7 @@ const hudTime = document.getElementById('hudTime');
 
 const btnFollow = document.getElementById('btnFollow');
 const btnFitBounds = document.getElementById('btnFitBounds');
+const mapLayerSelect = document.getElementById('mapLayerSelect');
 const routeSummary = document.getElementById('routeSummary');
 const sumPoints = document.getElementById('sumPoints');
 const sumMaxAlt = document.getElementById('sumMaxAlt');
@@ -292,4 +293,8 @@ btnFollow.addEventListener('click', () => {
 
 btnFitBounds.addEventListener('click', () => {
   mapSync.fitBounds();
+});
+
+mapLayerSelect.addEventListener('change', (e) => {
+  mapSync.setBaseLayer(e.target.value);
 });
