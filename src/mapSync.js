@@ -2,6 +2,39 @@
  * Leaflet Map & Smooth Video-Telemetry Synchronization
  */
 
+import { detectDwellZones } from './telemetryParser.js';
+
+function lerpColorRgb(c1, c2, t) {
+  const r = Math.round(c1[0] + (c2[0] - c1[0]) * t);
+  const g = Math.round(c1[1] + (c2[1] - c1[1]) * t);
+  const b = Math.round(c1[2] + (c2[2] - c1[2]) * t);
+  return `rgb(${r},${g},${b})`;
+}
+
+function getSpeedColor(speedKmh, maxSpeedKmh) {
+  if (speedKmh == null || !maxSpeedKmh || maxSpeedKmh <= 0) return '#38bdf8';
+  const ratio = Math.max(0, Math.min(1, speedKmh / maxSpeedKmh));
+  // Blue -> Green -> Amber -> Red
+  if (ratio < 0.35) return lerpColorRgb([59, 130, 246], [34, 197, 94], ratio / 0.35);
+  if (ratio < 0.7) return lerpColorRgb([34, 197, 94], [245, 158, 11], (ratio - 0.35) / 0.35);
+  return lerpColorRgb([245, 158, 11], [239, 68, 68], (ratio - 0.7) / 0.3);
+}
+
+function getTimeColor(ratio) {
+  const r = Math.max(0, Math.min(1, ratio));
+  // Green -> Cyan -> Purple
+  if (r < 0.5) return lerpColorRgb([34, 197, 94], [56, 189, 248], r / 0.5);
+  return lerpColorRgb([56, 189, 248], [168, 85, 247], (r - 0.5) / 0.5);
+}
+
+function chooseDotIntervalSec(durationSec) {
+  const niceIntervals = [1, 2, 5, 10, 15, 30, 60, 120];
+  for (const iv of niceIntervals) {
+    if (durationSec / iv <= 100) return iv;
+  }
+  return Math.max(60, Math.ceil(durationSec / 100));
+}
+
 export class FlightMapSync {
   /**
    * @param {object} options
@@ -14,7 +47,10 @@ export class FlightMapSync {
     this.onTelemetryUpdate = onTelemetryUpdate;
 
     this.points = [];
+    this.summary = null;
+    this.dwellMarkers = [];
     this.followDrone = true;
+    this.routeColorMode = 'solid';
     this.rafId = null;
 
     // Initialize Leaflet Map
@@ -122,6 +158,13 @@ export class FlightMapSync {
     this.activeBaseLayerKey = key;
   }
 
+  setRouteColorMode(mode) {
+    this.routeColorMode = mode || 'solid';
+    if (this.points.length > 0) {
+      this._renderRouteLayers(false);
+    }
+  }
+
   fitBounds() {
     if (this.polyline) {
       const bounds = this.polyline.getBounds();
@@ -134,41 +177,149 @@ export class FlightMapSync {
   clearRoute() {
     this._stopRafLoop();
     this.points = [];
+    this.summary = null;
+    this.dwellMarkers = [];
     this.routeLayerGroup.clearLayers();
     this.polyline = null;
     this.droneMarker = null;
   }
 
   /**
-   * Load telemetry points onto the map, draw polyline, clickable markers, and live drone marker.
+   * Load telemetry points onto the map, draw polyline, time-spaced markers, dwell bubbles, and live drone marker.
    *
    * @param {Array<object>} points
+   * @param {object} [summary]
+   * @returns {{ dotIntervalSec: number, dwellCount: number }}
    */
-  setRoute(points) {
+  setRoute(points, summary = null) {
     this.clearRoute();
-    if (!Array.isArray(points) || points.length === 0) return;
+    if (!Array.isArray(points) || points.length === 0) {
+      return { dotIntervalSec: 0, dwellCount: 0 };
+    }
 
     this.points = points;
+    this.summary = summary;
+    return this._renderRouteLayers(true);
+  }
+
+  _renderRouteLayers(shouldFitBounds) {
+    this.routeLayerGroup.clearLayers();
+    this.polyline = null;
+    this.droneMarker = null;
+    this.dwellMarkers = [];
+
+    const points = this.points;
+    if (points.length === 0) return { dotIntervalSec: 0, dwellCount: 0 };
+
     const latLngs = points.map((p) => [p.lat, p.lon]);
 
-    // Full flight path polyline
+    // Invisible/base polyline for bounds calculation
     this.polyline = L.polyline(latLngs, {
       color: '#38bdf8',
       weight: 3.5,
-      opacity: 0.85,
+      opacity: this.routeColorMode === 'solid' ? 0.85 : 0,
       smoothFactor: 1.2,
     }).addTo(this.routeLayerGroup);
 
-    // Clickable route markers (downsample to <= 120 markers for crisp performance)
-    const maxClickable = 120;
-    const step = Math.max(1, Math.floor(points.length / maxClickable));
+    // Colored segments when mode is 'time' or 'speed'
+    if (this.routeColorMode !== 'solid' && points.length > 1) {
+      const startTime = points[0].time;
+      const totalDur = Math.max(0.001, points[points.length - 1].time - startTime);
+      const maxSpeed = this.summary?.maxSpeedKmh || Math.max(...points.map((p) => p.speedKmh || 0));
+      const hasSpeed = points.some((p) => p.speedKmh != null);
 
-    for (let i = 0; i < points.length; i += step) {
-      this._addClickableMarker(points[i], i === 0);
+      // Downsample segments if huge so SVG stays fast
+      const segStep = Math.max(1, Math.floor(points.length / 400));
+      for (let i = 0; i < points.length - 1; i += segStep) {
+        const nextIdx = Math.min(points.length - 1, i + segStep);
+        const a = points[i];
+        const b = points[nextIdx];
+        let color = '#38bdf8';
+
+        if (this.routeColorMode === 'speed' && hasSpeed) {
+          const avgSpd = ((a.speedKmh ?? 0) + (b.speedKmh ?? 0)) / 2;
+          color = getSpeedColor(avgSpd, maxSpeed);
+        } else if (this.routeColorMode === 'time') {
+          const ratio = (a.time - startTime) / totalDur;
+          color = getTimeColor(ratio);
+        }
+
+        L.polyline(
+          [
+            [a.lat, a.lon],
+            [b.lat, b.lon],
+          ],
+          { color, weight: 4, opacity: 0.9 }
+        ).addTo(this.routeLayerGroup);
+      }
     }
 
-    // Ensure final point is also clickable
-    if ((points.length - 1) % step !== 0) {
+    // 1. Hover / Dwell Bubbles with Radial Progress Fill (stayed within 2.5m for >= 3s)
+    const dwells = detectDwellZones(points, 2.5, 3.0);
+    const pieRadius = 9;
+    const circumference = 2 * Math.PI * pieRadius;
+
+    for (const d of dwells) {
+      const size = Math.round(Math.min(44, 22 + Math.sqrt(d.durationSec) * 4.4));
+      const dwellIcon = L.divIcon({
+        className: 'dwell-marker-icon',
+        html: `
+          <div class="dwell-wrap" style="width:${size}px;height:${size}px;">
+            <svg viewBox="0 0 40 40" width="${size}" height="${size}">
+              <circle cx="20" cy="20" r="18" fill="rgba(245, 158, 11, 0.12)" stroke="#f59e0b" stroke-width="2" />
+              <circle
+                class="dwell-pie-arc"
+                cx="20"
+                cy="20"
+                r="${pieRadius}"
+                fill="none"
+                stroke="rgba(245, 158, 11, 0.52)"
+                stroke-width="18"
+                stroke-dasharray="${circumference.toFixed(2)}"
+                stroke-dashoffset="${circumference.toFixed(2)}"
+                transform="rotate(-90 20 20)"
+              />
+            </svg>
+          </div>
+        `,
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2],
+      });
+
+      const dwellMarker = L.marker([d.lat, d.lon], {
+        icon: dwellIcon,
+        zIndexOffset: 500,
+      }).addTo(this.routeLayerGroup);
+
+      dwellMarker.bindTooltip(
+        `Hover / Stayed ${d.durationSec.toFixed(1)}s (${formatTimestamp(d.startTime)} → ${formatTimestamp(d.endTime)})`,
+        { direction: 'top', offset: [0, -(size / 2 + 2)] }
+      );
+
+      dwellMarker.on('click', () => {
+        if (this.video) {
+          this.video.currentTime = d.startTime;
+          this.video.play().catch(() => {});
+        }
+      });
+
+      this.dwellMarkers.push({ dwell: d, marker: dwellMarker, circumference });
+    }
+
+    // 2. Time-Spaced Clickable Dots (fixed time interval so fast = wide gaps, slow = tight clusters)
+    const startT = points[0].time;
+    const endT = points[points.length - 1].time;
+    const durationSec = Math.max(0, endT - startT);
+    const dotIntervalSec = durationSec > 0 ? chooseDotIntervalSec(durationSec) : 1;
+
+    this._addClickableMarker(points[0], true, false);
+    if (durationSec > 0) {
+      for (let t = startT + dotIntervalSec; t < endT - 0.25; t += dotIntervalSec) {
+        const pt = this.interpolateAt(t);
+        if (pt) this._addClickableMarker(pt, false, false);
+      }
+    }
+    if (points.length > 1) {
       this._addClickableMarker(points[points.length - 1], false, true);
     }
 
@@ -206,8 +357,11 @@ export class FlightMapSync {
       zIndexOffset: 1000,
     }).addTo(this.routeLayerGroup);
 
-    this.fitBounds();
+    if (shouldFitBounds) {
+      this.fitBounds();
+    }
     this.syncAtTime(this.video.currentTime || 0);
+    return { dotIntervalSec, dwellCount: dwells.length };
   }
 
   _addClickableMarker(pt, isStart = false, isEnd = false) {
@@ -323,6 +477,26 @@ export class FlightMapSync {
           this.map.panTo([interp.lat, interp.lon], { animate: true, duration: 0.25 });
         }
       }
+    }
+
+    // Update radial progress fill for hover/dwell zones
+    for (const item of this.dwellMarkers) {
+      const el = item.marker.getElement();
+      if (!el) continue;
+      const arc = el.querySelector('.dwell-pie-arc');
+      if (!arc) continue;
+
+      const { startTime, endTime } = item.dwell;
+      let progress = 0;
+      if (timeSec >= endTime) {
+        progress = 1;
+      } else if (timeSec > startTime && endTime > startTime) {
+        progress = (timeSec - startTime) / (endTime - startTime);
+      }
+
+      arc.style.strokeDashoffset = (item.circumference * (1 - progress)).toFixed(2);
+      el.classList.toggle('dwell-active', progress > 0 && progress < 1);
+      el.classList.toggle('dwell-complete', progress >= 1);
     }
 
     if (this.onTelemetryUpdate) {

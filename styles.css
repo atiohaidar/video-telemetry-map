@@ -556,6 +556,27 @@ body {
   border: none;
 }
 
+/* Radial Dwell / Hover Marker */
+.dwell-marker-icon {
+  background: transparent;
+  border: none;
+}
+
+.dwell-wrap {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.dwell-wrap:hover {
+  transform: scale(1.12);
+}
+
+.dwell-marker-icon.dwell-complete .dwell-pie-arc {
+  stroke: rgba(245, 158, 11, 0.72);
+}
+
 .drone-dot-wrap {
   position: relative;
   width: 64px;

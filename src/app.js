@@ -36,11 +36,13 @@ const hudTime = document.getElementById('hudTime');
 const btnFollow = document.getElementById('btnFollow');
 const btnFitBounds = document.getElementById('btnFitBounds');
 const mapLayerSelect = document.getElementById('mapLayerSelect');
+const routeColorSelect = document.getElementById('routeColorSelect');
 const routeSummary = document.getElementById('routeSummary');
 const sumPoints = document.getElementById('sumPoints');
 const sumMaxAlt = document.getElementById('sumMaxAlt');
 const sumMaxSpeed = document.getElementById('sumMaxSpeed');
 const sumDistance = document.getElementById('sumDistance');
+const sumPace = document.getElementById('sumPace');
 
 let currentObjectUrl = null;
 let currentAbortController = null;
@@ -122,7 +124,7 @@ function applyTelemetryResult(points, summary, sourceLabel) {
   }
 
   hideAlert();
-  mapSync.setRoute(points);
+  const routeStats = mapSync.setRoute(points, summary);
 
   btnFitBounds.disabled = false;
   trackMeta.textContent = `${sourceLabel} • ${points.length.toLocaleString()} pts`;
@@ -134,6 +136,7 @@ function applyTelemetryResult(points, summary, sourceLabel) {
     summary.totalDistanceM >= 1000
       ? `${(summary.totalDistanceM / 1000).toFixed(2)} km`
       : `${Math.round(summary.totalDistanceM)} m`;
+  sumPace.textContent = `Dots ${routeStats.dotIntervalSec}s • ${routeStats.dwellCount} hover`;
   routeSummary.classList.remove('hidden');
 
   setStatus('ready', `Loaded ${points.length.toLocaleString()} GPS points`);
@@ -297,4 +300,8 @@ btnFitBounds.addEventListener('click', () => {
 
 mapLayerSelect.addEventListener('change', (e) => {
   mapSync.setBaseLayer(e.target.value);
+});
+
+routeColorSelect.addEventListener('change', (e) => {
+  mapSync.setRouteColorMode(e.target.value);
 });

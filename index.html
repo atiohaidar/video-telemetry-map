@@ -169,6 +169,11 @@
             <option value="hybrid">Map: Satellite + Labels</option>
             <option value="topo">Map: OpenTopoMap</option>
           </select>
+          <select id="routeColorSelect" class="map-select" title="Route line coloring">
+            <option value="solid" selected>Route: Solid</option>
+            <option value="speed">Route: By Speed</option>
+            <option value="time">Route: By Time</option>
+          </select>
           <button id="btnFollow" class="map-btn active" type="button" title="Keep map centered on drone">
             Follow Drone: ON
           </button>
@@ -194,6 +199,10 @@
           <div class="summary-item">
             <span class="summary-label">Distance</span>
             <span id="sumDistance" class="summary-val mono">—</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">Pace</span>
+            <span id="sumPace" class="summary-val mono">—</span>
           </div>
         </div>
       </section>

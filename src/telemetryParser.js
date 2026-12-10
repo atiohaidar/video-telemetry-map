@@ -391,6 +391,59 @@ export function normalizeTelemetryPoints(rawPoints, bucketSec = 0.05) {
 }
 
 /**
+ * Detect dwell/hover zones where the camera/drone stays within `radiusM` meters
+ * for at least `minDurationSec` seconds.
+ *
+ * @param {Array<object>} points
+ * @param {number} radiusM
+ * @param {number} minDurationSec
+ * @returns {Array<{ lat: number, lon: number, startTime: number, endTime: number, durationSec: number }>}
+ */
+export function detectDwellZones(points, radiusM = 2.5, minDurationSec = 3.0) {
+  if (!Array.isArray(points) || points.length < 2) return [];
+
+  const dwells = [];
+  let startIdx = 0;
+
+  while (startIdx < points.length) {
+    const anchor = points[startIdx];
+    let endIdx = startIdx;
+
+    while (endIdx + 1 < points.length) {
+      const next = points[endIdx + 1];
+      const dist = haversineMeters(anchor.lat, anchor.lon, next.lat, next.lon);
+      if (dist <= radiusM) {
+        endIdx++;
+      } else {
+        break;
+      }
+    }
+
+    const dur = points[endIdx].time - points[startIdx].time;
+    if (dur >= minDurationSec) {
+      let sumLat = 0;
+      let sumLon = 0;
+      const count = endIdx - startIdx + 1;
+      for (let k = startIdx; k <= endIdx; k++) {
+        sumLat += points[k].lat;
+        sumLon += points[k].lon;
+      }
+      dwells.push({
+        lat: sumLat / count,
+        lon: sumLon / count,
+        startTime: points[startIdx].time,
+        endTime: points[endIdx].time,
+        durationSec: dur,
+      });
+    }
+
+    startIdx = endIdx + 1;
+  }
+
+  return dwells;
+}
+
+/**
  * Parse a .GPX XML file into normalized telemetry points.
  * Uses relative time from the first <time> element (or 1s intervals if <time> is absent).
  *
