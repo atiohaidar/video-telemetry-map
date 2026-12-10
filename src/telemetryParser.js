@@ -405,11 +405,15 @@ export function normalizeTelemetryPoints(rawPoints, bucketSec = 0.05) {
       if (prev.vSpeedMs == null && pt.vSpeedMs != null) prev.vSpeedMs = pt.vSpeedMs;
       if (prev.distM == null && pt.distM != null) prev.distM = pt.distM;
       if (prev.gForce == null && pt.gForce != null) prev.gForce = pt.gForce;
+      if (prev.gyroDegS == null && pt.gyroDegS != null) prev.gyroDegS = pt.gyroDegS;
       if (prev.gpsDop == null && pt.gpsDop != null) prev.gpsDop = pt.gpsDop;
       if (prev.aperture == null && pt.aperture != null) prev.aperture = pt.aperture;
       if (prev.shutter == null && pt.shutter != null) prev.shutter = pt.shutter;
       if (prev.iso == null && pt.iso != null) prev.iso = pt.iso;
       if (prev.ev == null && pt.ev != null) prev.ev = pt.ev;
+      if (prev.colorTemp == null && pt.colorTemp != null) prev.colorTemp = pt.colorTemp;
+      if (prev.luminance == null && pt.luminance != null) prev.luminance = pt.luminance;
+      if (prev.scene == null && pt.scene != null) prev.scene = pt.scene;
     } else {
       points.push({ ...pt });
     }
@@ -420,24 +424,28 @@ export function normalizeTelemetryPoints(rawPoints, bucketSec = 0.05) {
   let maxAltM = null;
   let maxSpeedKmh = null;
   let maxDistHomeM = null;
+  let prevGps = null;
 
   for (let i = 0; i < points.length; i++) {
     const curr = points[i];
+    const currHasGps = isValidCoordinate(curr.lat, curr.lon);
 
-    if (i > 0) {
-      const prev = points[i - 1];
-      const segDistM = haversineMeters(prev.lat, prev.lon, curr.lat, curr.lon);
-      totalDistanceM += segDistM;
+    if (currHasGps) {
+      if (prevGps) {
+        const segDistM = haversineMeters(prevGps.lat, prevGps.lon, curr.lat, curr.lon);
+        totalDistanceM += segDistM;
 
-      if (curr.headingDeg == null) {
-        if (segDistM >= 0.3) {
-          curr.headingDeg = computeBearingDeg(prev.lat, prev.lon, curr.lat, curr.lon);
-          curr.headingSource = 'gps-bearing';
-        } else if (prev.headingDeg != null) {
-          curr.headingDeg = prev.headingDeg;
-          curr.headingSource = prev.headingSource;
+        if (curr.headingDeg == null) {
+          if (segDistM >= 0.3) {
+            curr.headingDeg = computeBearingDeg(prevGps.lat, prevGps.lon, curr.lat, curr.lon);
+            curr.headingSource = 'gps-bearing';
+          } else if (prevGps.headingDeg != null) {
+            curr.headingDeg = prevGps.headingDeg;
+            curr.headingSource = prevGps.headingSource;
+          }
         }
       }
+      prevGps = curr;
     }
 
     if (curr.alt !== null && (maxAltM === null || curr.alt > maxAltM)) {
@@ -463,15 +471,20 @@ export function normalizeTelemetryPoints(rawPoints, bucketSec = 0.05) {
 
   const durationSec = points.length > 1 ? points[points.length - 1].time - points[0].time : 0;
   const firstWithLens = points.find((p) => p.hfovDeg != null);
+  const hasGps = points.some((p) => isValidCoordinate(p.lat, p.lon));
   const hasRealHeading = points.some((p) => p.headingSource === 'sensor');
   const hasVerticalSpeed = points.some((p) => p.vSpeedMs != null);
-  const hasCameraExif = points.some((p) => p.iso != null || p.aperture != null || p.shutter != null || p.ev != null);
+  const hasCameraExif = points.some(
+    (p) => p.iso != null || p.aperture != null || p.shutter != null || p.ev != null || p.colorTemp != null
+  );
   const hasGForce = points.some((p) => p.gForce != null);
+  const hasGyro = points.some((p) => p.gyroDegS != null);
   const hasGpsDop = points.some((p) => p.gpsDop != null);
 
   return {
     points,
     summary: {
+      hasGps,
       totalDistanceM,
       maxAltM,
       maxSpeedKmh,
@@ -481,6 +494,7 @@ export function normalizeTelemetryPoints(rawPoints, bucketSec = 0.05) {
       hasVerticalSpeed,
       hasCameraExif,
       hasGForce,
+      hasGyro,
       hasGpsDop,
       detectedFocalMm: firstWithLens ? firstWithLens.focalMm : null,
       detectedHfovDeg: firstWithLens ? firstWithLens.hfovDeg : null,

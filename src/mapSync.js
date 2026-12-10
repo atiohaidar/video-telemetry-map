@@ -95,7 +95,7 @@ export class FlightMapSync {
     this.hasRealHeading = false;
     this.showEstimatedHeading = false;
     this.followDrone = true;
-    this.routeColorMode = 'solid';
+    this.routeColorMode = 'speed';
     this.projectionEnabled = true;
     this.projectionHfovDeg = 82; // 'auto' uses point.hfovDeg when available
     this.projectionUseAuto = true;
@@ -104,7 +104,6 @@ export class FlightMapSync {
     this.sightLine = null;
     this.reticleMarker = null;
     this.accuracyCircle = null;
-    this.homeMarker = null;
     this.rafId = null;
 
     // Initialize Leaflet Map
@@ -262,7 +261,6 @@ export class FlightMapSync {
     this.sightLine = null;
     this.reticleMarker = null;
     this.accuracyCircle = null;
-    this.homeMarker = null;
   }
 
   /**
@@ -281,6 +279,20 @@ export class FlightMapSync {
     this.points = points;
     this.summary = summary;
     this.hasRealHeading = Boolean(summary?.hasRealHeading);
+
+    if (summary && summary.hasGps === false) {
+      this.routeLayerGroup.clearLayers();
+      this.polyline = null;
+      this.droneMarker = null;
+      this.footprintPolygon = null;
+      this.sightLine = null;
+      this.reticleMarker = null;
+      this.accuracyCircle = null;
+      this.dwellMarkers = [];
+      this.syncAtTime(this.video.currentTime || 0);
+      return { dotIntervalSec: 0, dwellCount: 0, hasRealHeading: false };
+    }
+
     return this._renderRouteLayers(true);
   }
 
@@ -292,7 +304,6 @@ export class FlightMapSync {
     this.sightLine = null;
     this.reticleMarker = null;
     this.accuracyCircle = null;
-    this.homeMarker = null;
     this.dwellMarkers = [];
 
     const points = this.points;
@@ -482,28 +493,6 @@ export class FlightMapSync {
       interactive: false,
     }).addTo(this.routeLayerGroup);
 
-    // Home Point ('H') marker when Distance-from-Home ('D') is present in telemetry
-    if (this.summary?.maxDistHomeM != null) {
-      let homePt = first;
-      for (const p of points) {
-        if (p.distM != null && (homePt.distM == null || p.distM < homePt.distM)) {
-          homePt = p;
-        }
-      }
-      const homeIcon = L.divIcon({
-        className: 'home-marker-icon',
-        html: '<div class="home-badge" title="Home / Takeoff">H</div>',
-        iconSize: [22, 22],
-        iconAnchor: [11, 11],
-      });
-      this.homeMarker = L.marker([homePt.lat, homePt.lon], {
-        icon: homeIcon,
-        zIndexOffset: 600,
-      })
-        .bindTooltip(`Home / Takeoff (D = ${(homePt.distM ?? 0).toFixed(1)}m)`, { direction: 'top' })
-        .addTo(this.routeLayerGroup);
-    }
-
     if (shouldFitBounds) {
       this.fitBounds();
     }
@@ -585,13 +574,14 @@ export class FlightMapSync {
 
     return {
       time: timeSec,
-      lat: a.lat + (b.lat - a.lat) * t,
-      lon: a.lon + (b.lon - a.lon) * t,
+      lat: lerp(a.lat ?? null, b.lat ?? null),
+      lon: lerp(a.lon ?? null, b.lon ?? null),
       alt: lerp(a.alt, b.alt),
       speedKmh: lerp(a.speedKmh, b.speedKmh),
       vSpeedMs: lerp(a.vSpeedMs ?? null, b.vSpeedMs ?? null),
       distM: lerp(a.distM ?? null, b.distM ?? null),
       gForce: lerp(a.gForce ?? null, b.gForce ?? null),
+      gyroDegS: lerp(a.gyroDegS ?? null, b.gyroDegS ?? null),
       gpsDop: lerp(a.gpsDop ?? null, b.gpsDop ?? null),
       headingDeg: lerpAngle(a.headingDeg, b.headingDeg),
       headingSource: a.headingSource || b.headingSource || null,
@@ -602,6 +592,8 @@ export class FlightMapSync {
       ev: t < 0.5 ? a.ev : b.ev,
       colorTemp: t < 0.5 ? a.colorTemp : b.colorTemp,
       colorMode: t < 0.5 ? a.colorMode : b.colorMode,
+      luminance: t < 0.5 ? a.luminance : b.luminance,
+      scene: t < 0.5 ? a.scene : b.scene,
       sats: t < 0.5 ? a.sats : b.sats,
     };
   }
@@ -613,9 +605,10 @@ export class FlightMapSync {
     const interp = this.interpolateAt(timeSec);
     if (!interp) return;
 
-    const showHeading = this.isHeadingActive() && interp.headingDeg != null;
+    const hasCoords = interp.lat != null && interp.lon != null;
+    const showHeading = hasCoords && this.isHeadingActive() && interp.headingDeg != null;
 
-    if (this.droneMarker) {
+    if (this.droneMarker && hasCoords) {
       this.droneMarker.setLatLng([interp.lat, interp.lon]);
 
       const markerEl = this.droneMarker.getElement();

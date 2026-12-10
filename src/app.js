@@ -38,6 +38,8 @@ const cardDist = document.getElementById('cardDist');
 const hudDist = document.getElementById('hudDist');
 const cardGForce = document.getElementById('cardGForce');
 const hudGForce = document.getElementById('hudGForce');
+const cardGyro = document.getElementById('cardGyro');
+const hudGyro = document.getElementById('hudGyro');
 const hudTime = document.getElementById('hudTime');
 
 const exifStrip = document.getElementById('exifStrip');
@@ -47,6 +49,7 @@ const timelineCanvas = document.getElementById('timelineCanvas');
 const timelineHover = document.getElementById('timelineHover');
 const legendAlt = document.getElementById('legendAlt');
 const legendSpd = document.getElementById('legendSpd');
+const legendGForce = document.getElementById('legendGForce');
 
 const btnFollow = document.getElementById('btnFollow');
 const btnFitBounds = document.getElementById('btnFitBounds');
@@ -125,10 +128,12 @@ function resetHud() {
   hudVSpeed.className = 'hud-value mono';
   hudDist.textContent = '-';
   hudGForce.textContent = '-';
+  hudGyro.textContent = '-';
   hudTime.textContent = '00:00.0';
   cardVSpeed.classList.add('hidden');
   cardDist.classList.add('hidden');
   cardGForce.classList.add('hidden');
+  cardGyro.classList.add('hidden');
   exifStrip.classList.add('hidden');
   exifText.textContent = '';
   timelineChart.clear();
@@ -153,8 +158,8 @@ function formatCompass(deg) {
 
 function updateHud(pt) {
   if (!pt) return;
-  hudLat.textContent = pt.lat.toFixed(6);
-  hudLon.textContent = pt.lon.toFixed(6);
+  hudLat.textContent = pt.lat != null ? pt.lat.toFixed(6) : '-';
+  hudLon.textContent = pt.lon != null ? pt.lon.toFixed(6) : '-';
   hudAlt.textContent = pt.alt !== null ? `${pt.alt.toFixed(1)} m` : '-';
   hudSpeed.textContent = pt.speedKmh !== null ? `${pt.speedKmh.toFixed(1)} km/h` : '-';
   if (pt.headingVisible && pt.headingDeg != null) {
@@ -178,6 +183,7 @@ function updateHud(pt) {
 
   hudDist.textContent = pt.distM != null ? `${pt.distM.toFixed(1)} m` : '-';
   hudGForce.textContent = pt.gForce != null ? `${pt.gForce.toFixed(2)} G` : '-';
+  hudGyro.textContent = pt.gyroDegS != null ? `${pt.gyroDegS.toFixed(0)}°/s` : '-';
   hudTime.textContent = formatTimestamp(pt.time);
 
   // Camera EXIF strip (only fields that exist)
@@ -188,6 +194,8 @@ function updateHud(pt) {
   if (pt.ev != null) exifParts.push(`EV ${pt.ev}`);
   if (pt.colorTemp) exifParts.push(pt.colorTemp);
   if (pt.colorMode) exifParts.push(pt.colorMode);
+  if (pt.luminance != null) exifParts.push(`Luma ${pt.luminance}`);
+  if (pt.scene) exifParts.push(pt.scene);
   if (exifParts.length > 0) {
     exifText.textContent = exifParts.join('  ·  ');
   }
@@ -259,12 +267,25 @@ function applyTelemetryResult(points, summary, sourceLabel) {
   cardVSpeed.classList.toggle('hidden', !summary.hasVerticalSpeed);
   cardDist.classList.toggle('hidden', summary.maxDistHomeM == null);
   cardGForce.classList.toggle('hidden', !summary.hasGForce);
+  cardGyro.classList.toggle('hidden', !summary.hasGyro);
   exifStrip.classList.toggle('hidden', !summary.hasCameraExif);
 
   // Update Flight Profile Timeline Chart
   timelineChart.setData(points);
   legendAlt.classList.toggle('hidden', !timelineChart.hasAlt);
   legendSpd.classList.toggle('hidden', !timelineChart.hasSpeed);
+  legendGForce.classList.toggle('hidden', !(timelineChart.hasGForce && !timelineChart.hasAlt && !timelineChart.hasSpeed));
+
+  if (!summary.hasGps) {
+    btnFitBounds.disabled = true;
+    routeSummary.classList.add('hidden');
+    showAlert(
+      'No GPS coordinates in this file (GPS may be OFF)',
+      'Displaying available Camera EXIF & IMU sensors instead. You can also load a companion .SRT or .GPX file for the map.'
+    );
+    setStatus('ready', `Loaded ${points.length.toLocaleString()} sensor samples (no GPS)`);
+    return;
+  }
 
   sumPace.textContent = `Dots ${routeStats.dotIntervalSec}s • ${routeStats.dwellCount} hover`;
   routeSummary.classList.remove('hidden');

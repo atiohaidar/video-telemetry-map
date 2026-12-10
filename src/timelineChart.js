@@ -23,6 +23,7 @@ export class TimelineChart {
     this.points = [];
     this.hasAlt = false;
     this.hasSpeed = false;
+    this.hasGForce = false;
     this.minTime = 0;
     this.maxTime = 1;
     this.currentTime = 0;
@@ -93,6 +94,7 @@ export class TimelineChart {
     const parts = [`t=${formatTimestamp(timeSec)}`];
     if (this.hasAlt && pt.alt != null) parts.push(`Alt ${pt.alt.toFixed(1)}m`);
     if (this.hasSpeed && pt.speedKmh != null) parts.push(`Spd ${pt.speedKmh.toFixed(1)} km/h`);
+    if (this.hasGForce && pt.gForce != null) parts.push(`${pt.gForce.toFixed(2)} G`);
     this.hoverReadout.textContent = parts.join(' | ');
   }
 
@@ -100,8 +102,9 @@ export class TimelineChart {
     this.points = Array.isArray(points) ? points : [];
     this.hasAlt = this.points.some((p) => p.alt != null);
     this.hasSpeed = this.points.some((p) => p.speedKmh != null);
+    this.hasGForce = this.points.some((p) => p.gForce != null);
 
-    if (this.points.length < 2 || (!this.hasAlt && !this.hasSpeed)) {
+    if (this.points.length < 2 || (!this.hasAlt && !this.hasSpeed && !this.hasGForce)) {
       this.container.classList.add('hidden');
       return;
     }
@@ -116,6 +119,7 @@ export class TimelineChart {
     this.points = [];
     this.hasAlt = false;
     this.hasSpeed = false;
+    this.hasGForce = false;
     this.currentTime = 0;
     this.container.classList.add('hidden');
   }
@@ -239,7 +243,33 @@ export class TimelineChart {
       ctx.stroke();
     }
 
-    // 3. Playhead Line
+    // 3. G-Force Line (shown when G-Force exists and no Alt/Speed, or alongside)
+    if (this.hasGForce && !this.hasAlt && !this.hasSpeed) {
+      const gs = this.points.filter((p) => p.gForce != null).map((p) => p.gForce);
+      const minG = Math.min(0, ...gs);
+      const maxG = Math.max(2, ...gs);
+      const gRange = Math.max(0.5, maxG - minG);
+      const toYG = (g) => padTop + plotH - ((g - minG) / gRange) * plotH;
+
+      ctx.beginPath();
+      let started = false;
+      for (const p of this.points) {
+        if (p.gForce == null) continue;
+        const x = toX(p.time);
+        const y = toYG(p.gForce);
+        if (!started) {
+          ctx.moveTo(x, y);
+          started = true;
+        } else {
+          ctx.lineTo(x, y);
+        }
+      }
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+
+    // 4. Playhead Line
     const playX = Math.max(0, Math.min(width, toX(this.currentTime)));
     ctx.strokeStyle = '#f8fafc';
     ctx.lineWidth = 1.5;

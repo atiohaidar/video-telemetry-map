@@ -123,6 +123,7 @@
               <span class="legend-title">Flight Profile</span>
               <span id="legendAlt" class="legend-item"><i class="dot-alt"></i>Altitude</span>
               <span id="legendSpd" class="legend-item"><i class="dot-spd"></i>Speed</span>
+              <span id="legendGForce" class="legend-item hidden"><i class="dot-g"></i>G-Force</span>
             </div>
             <span id="timelineHover" class="timeline-hover mono">Click chart to seek</span>
           </div>
@@ -182,6 +183,10 @@
               <span class="hud-label">G-Force</span>
               <span id="hudGForce" class="hud-value mono">-</span>
             </div>
+            <div id="cardGyro" class="hud-card hidden">
+              <span class="hud-label">Gyro</span>
+              <span id="hudGyro" class="hud-value mono">-</span>
+            </div>
             <div class="hud-card">
               <span class="hud-label">Timestamp</span>
               <span id="hudTime" class="hud-value mono">00:00.0</span>
@@ -203,8 +208,8 @@
             <option value="topo">Map: OpenTopoMap</option>
           </select>
           <select id="routeColorSelect" class="map-select" title="Route line coloring">
-            <option value="solid" selected>Route: Solid</option>
-            <option value="speed">Route: By Speed</option>
+            <option value="solid">Route: Solid</option>
+            <option value="speed" selected>Route: By Speed</option>
             <option value="time">Route: By Time</option>
           </select>
           <button id="btnFollow" class="map-btn active" type="button" title="Keep map centered on drone">
