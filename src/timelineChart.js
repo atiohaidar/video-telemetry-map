@@ -158,7 +158,7 @@ export class TimelineChart {
     ctx.clearRect(0, 0, width, height);
 
     // Subtle horizontal gridlines
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+    ctx.strokeStyle = 'rgba(41, 41, 37, 0.08)';
     ctx.lineWidth = 1;
     for (const frac of [0.25, 0.5, 0.75]) {
       const y = padTop + plotH * frac;
@@ -197,7 +197,7 @@ export class TimelineChart {
       if (started) {
         ctx.lineTo(lastX, padTop + plotH);
         ctx.closePath();
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+        ctx.fillStyle = 'rgba(28, 29, 27, 0.08)';
         ctx.fill();
       }
 
@@ -214,7 +214,7 @@ export class TimelineChart {
           ctx.lineTo(x, y);
         }
       }
-      ctx.strokeStyle = '#38bdf8';
+      ctx.strokeStyle = '#1C1D1B';
       ctx.lineWidth = 1.75;
       ctx.stroke();
     }
@@ -238,7 +238,7 @@ export class TimelineChart {
           ctx.lineTo(x, y);
         }
       }
-      ctx.strokeStyle = '#22c55e';
+      ctx.strokeStyle = '#15803d';
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
@@ -264,14 +264,14 @@ export class TimelineChart {
           ctx.lineTo(x, y);
         }
       }
-      ctx.strokeStyle = '#f59e0b';
+      ctx.strokeStyle = '#b45309';
       ctx.lineWidth = 1.6;
       ctx.stroke();
     }
 
     // 4. Playhead Line
     const playX = Math.max(0, Math.min(width, toX(this.currentTime)));
-    ctx.strokeStyle = '#f8fafc';
+    ctx.strokeStyle = '#1C1D1B';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(playX, 0);
