@@ -66,7 +66,7 @@ export class TimelineChart {
 
     this.canvas.addEventListener('pointerleave', () => {
       if (!this.isDragging && this.hoverReadout) {
-        this.hoverReadout.textContent = 'Click chart to seek';
+        this.hoverReadout.textContent = '';
       }
     });
 
@@ -238,7 +238,7 @@ export class TimelineChart {
           ctx.lineTo(x, y);
         }
       }
-      ctx.strokeStyle = '#15803d';
+      ctx.strokeStyle = '#5E8C7C';
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
@@ -264,7 +264,7 @@ export class TimelineChart {
           ctx.lineTo(x, y);
         }
       }
-      ctx.strokeStyle = '#b45309';
+      ctx.strokeStyle = '#B58938';
       ctx.lineWidth = 1.6;
       ctx.stroke();
     }

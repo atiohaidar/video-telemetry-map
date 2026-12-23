@@ -28,6 +28,7 @@ const alertMessage = document.getElementById('alertMessage');
 const trackMeta = document.getElementById('trackMeta');
 const hudLat = document.getElementById('hudLat');
 const hudLon = document.getElementById('hudLon');
+const hudPos = document.getElementById('hudPos');
 const hudAlt = document.getElementById('hudAlt');
 const hudSpeed = document.getElementById('hudSpeed');
 const hudHeading = document.getElementById('hudHeading');
@@ -57,6 +58,7 @@ const mapLayerSelect = document.getElementById('mapLayerSelect');
 const routeColorSelect = document.getElementById('routeColorSelect');
 const btnEstHeading = document.getElementById('btnEstHeading');
 const fovSelect = document.getElementById('fovSelect');
+const fovField = document.getElementById('fovField');
 const tiltControlWrap = document.getElementById('tiltControlWrap');
 const tiltSlider = document.getElementById('tiltSlider');
 const tiltLabel = document.getElementById('tiltLabel');
@@ -68,6 +70,11 @@ const sumDistance = document.getElementById('sumDistance');
 const sumHomeItem = document.getElementById('sumHomeItem');
 const sumMaxHome = document.getElementById('sumMaxHome');
 const sumPace = document.getElementById('sumPace');
+
+const btnMenu = document.getElementById('btnMenu');
+const menuDialog = document.getElementById('menuDialog');
+const btnDetail = document.getElementById('btnDetail');
+const detailPanel = document.getElementById('detailPanel');
 
 let currentObjectUrl = null;
 let currentAbortController = null;
@@ -118,6 +125,7 @@ function hideAlert() {
 }
 
 function resetHud() {
+  hudPos.classList.add('hidden');
   hudLat.textContent = '-';
   hudLon.textContent = '-';
   hudAlt.textContent = '-';
@@ -125,7 +133,7 @@ function resetHud() {
   hudHeading.textContent = '-';
   hudSats.textContent = '-';
   hudVSpeed.textContent = '-';
-  hudVSpeed.className = 'hud-value mono';
+  hudVSpeed.className = 'mono';
   hudDist.textContent = '-';
   hudGForce.textContent = '-';
   hudGyro.textContent = '-';
@@ -138,13 +146,17 @@ function resetHud() {
   exifText.textContent = '';
   timelineChart.clear();
   sumHomeItem.classList.add('hidden');
-  trackMeta.textContent = 'No telemetry loaded';
+  trackMeta.textContent = '-';
+  sumPoints.textContent = '-';
+  sumMaxAlt.textContent = '-';
+  sumMaxSpeed.textContent = '-';
+  sumPace.textContent = '-';
   routeSummary.classList.add('hidden');
   btnFitBounds.disabled = true;
   btnEstHeading.disabled = true;
-  btnEstHeading.classList.remove('hidden', 'active');
-  btnEstHeading.textContent = 'Est. Heading: OFF';
-  fovSelect.classList.add('hidden');
+  btnEstHeading.classList.remove('hidden');
+  btnEstHeading.setAttribute('aria-checked', 'false');
+  fovField.classList.add('hidden');
   tiltControlWrap.classList.add('hidden');
   mapSync.setShowEstimatedHeading(false);
 }
@@ -158,6 +170,7 @@ function formatCompass(deg) {
 
 function updateHud(pt) {
   if (!pt) return;
+  hudPos.classList.toggle('hidden', pt.lat == null || pt.lon == null);
   hudLat.textContent = pt.lat != null ? pt.lat.toFixed(6) : '-';
   hudLon.textContent = pt.lon != null ? pt.lon.toFixed(6) : '-';
   hudAlt.textContent = pt.alt !== null ? `${pt.alt.toFixed(1)} m` : '-';
@@ -207,11 +220,8 @@ function applyTelemetryResult(points, summary, sourceLabel) {
   if (!points || points.length === 0) {
     mapSync.clearRoute();
     resetHud();
-    setStatus('warn', 'No valid GPS coordinates found');
-    showAlert(
-      'No valid GPS coordinates found',
-      'A subtitle track or SRT was read, but no valid non-zero GPS coordinates could be parsed. You can try loading a different .SRT file.'
-    );
+    setStatus('warn', 'No GPS');
+    showAlert('No GPS coordinates found', 'Try a different .SRT or .GPX file.');
     return;
   }
 
@@ -222,13 +232,13 @@ function applyTelemetryResult(points, summary, sourceLabel) {
   // Configure heading / projection controls based on whether real sensor heading exists
   if (routeStats.hasRealHeading) {
     btnEstHeading.classList.add('hidden');
-    fovSelect.classList.remove('hidden');
+    fovField.classList.remove('hidden');
     tiltControlWrap.classList.remove('hidden');
   } else {
-    btnEstHeading.classList.remove('hidden', 'active');
+    btnEstHeading.classList.remove('hidden');
     btnEstHeading.disabled = false;
-    btnEstHeading.textContent = 'Est. Heading: OFF';
-    fovSelect.classList.add('hidden');
+    btnEstHeading.setAttribute('aria-checked', 'false');
+    fovField.classList.add('hidden');
     tiltControlWrap.classList.add('hidden');
   }
 
@@ -236,9 +246,9 @@ function applyTelemetryResult(points, summary, sourceLabel) {
   const autoOption = fovSelect.querySelector('option[value="auto"]');
   if (autoOption) {
     if (summary.detectedHfovDeg != null && summary.detectedFocalMm != null) {
-      autoOption.textContent = `FOV: Auto (${summary.detectedFocalMm.toFixed(0)}mm / ${Math.round(summary.detectedHfovDeg)}°)`;
+      autoOption.textContent = `Auto (${summary.detectedFocalMm.toFixed(0)}mm / ${Math.round(summary.detectedHfovDeg)}°)`;
     } else {
-      autoOption.textContent = 'FOV: Auto (82° default)';
+      autoOption.textContent = 'Auto (82°)';
     }
   }
 
@@ -279,18 +289,15 @@ function applyTelemetryResult(points, summary, sourceLabel) {
   if (!summary.hasGps) {
     btnFitBounds.disabled = true;
     routeSummary.classList.add('hidden');
-    showAlert(
-      'No GPS coordinates in this file (GPS may be OFF)',
-      'Displaying available Camera EXIF & IMU sensors instead. You can also load a companion .SRT or .GPX file for the map.'
-    );
-    setStatus('ready', `Loaded ${points.length.toLocaleString()} sensor samples (no GPS)`);
+    showAlert('No GPS in this file', 'Only camera and motion data is shown. Load an .SRT or .GPX file for the map.');
+    setStatus('warn', 'No GPS');
     return;
   }
 
-  sumPace.textContent = `Dots ${routeStats.dotIntervalSec}s • ${routeStats.dwellCount} hover`;
+  sumPace.textContent = `${routeStats.dotIntervalSec}s dots • ${routeStats.dwellCount} hover`;
   routeSummary.classList.remove('hidden');
 
-  setStatus('ready', `Loaded ${points.length.toLocaleString()} GPS points`);
+  setStatus('ready', '');
 }
 
 // Handle Video File (.MP4 / .MOV)
@@ -317,27 +324,23 @@ async function handleVideoFile(file) {
   videoPlayer.classList.remove('hidden');
   emptyState.classList.add('hidden');
 
-  const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
-  setStatus('working', `Parsing ${file.name} (${sizeMb} MB)...`);
+  setStatus('working', 'Reading...');
   setProgress(1);
 
   try {
     const result = await extractTelemetryFromMp4(file, {
       signal: currentAbortController.signal,
-      onProgress: (pct, msg) => {
+      onProgress: (pct) => {
         setProgress(pct);
-        setStatus('working', `${msg} (${pct}%)`);
+        setStatus('working', `Reading ${pct}%`);
       },
     });
 
     setProgress(null);
 
     if (result.noSubtitleTrack) {
-      setStatus('warn', 'No embedded GPS track found');
-      showAlert(
-        'No embedded GPS/telemetry track found',
-        'Camera GPS or DJI "Video Caption" may have been disabled during recording. You can load a companion .SRT or .GPX file manually.'
-      );
+      setStatus('warn', 'No GPS');
+      showAlert('No GPS track in this video', 'GPS or Video Caption may have been off. Load an .SRT or .GPX file.');
       return;
     }
 
@@ -347,11 +350,8 @@ async function handleVideoFile(file) {
     if (err.name === 'AbortError') return;
     console.error(err);
     setProgress(null);
-    setStatus('error', 'Failed to parse MP4');
-    showAlert(
-      'MP4 Telemetry Extraction Error',
-      err.message || 'Could not parse the MP4 container. Try loading a companion .SRT file instead.'
-    );
+    setStatus('error', 'Failed');
+    showAlert('Video could not be read', err.message || 'Try loading an .SRT file instead.');
   }
 }
 
@@ -360,7 +360,7 @@ async function handleSidecarFile(file) {
   if (!file) return;
 
   hideAlert();
-  setStatus('working', `Parsing ${file.name}...`);
+  setStatus('working', 'Reading...');
 
   try {
     const text = await file.text();
@@ -370,8 +370,8 @@ async function handleSidecarFile(file) {
     applyTelemetryResult(points, summary, label);
   } catch (err) {
     console.error(err);
-    setStatus('error', 'Failed to read telemetry file');
-    showAlert('Telemetry Read Error', err.message || 'Could not read the selected .SRT or .GPX file.');
+    setStatus('error', 'Failed');
+    showAlert('File could not be read', err.message || 'Try a different .SRT or .GPX file.');
   }
 }
 
@@ -386,6 +386,37 @@ srtInput.addEventListener('change', (e) => {
   const file = e.target.files?.[0];
   if (file) handleSidecarFile(file);
   e.target.value = '';
+});
+
+// Buttons that open a file picker
+for (const btn of document.querySelectorAll('[data-pick]')) {
+  btn.addEventListener('click', () => {
+    if (menuDialog.open) menuDialog.close();
+    document.getElementById(btn.dataset.pick).click();
+  });
+}
+
+// Menu
+btnMenu.addEventListener('click', () => menuDialog.showModal());
+
+menuDialog.addEventListener('click', (e) => {
+  // A click on the backdrop lands on the dialog itself
+  if (e.target !== menuDialog) return;
+  const box = menuDialog.getBoundingClientRect();
+  const inside = e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
+  if (!inside) menuDialog.close();
+});
+
+btnDetail.addEventListener('click', () => {
+  const show = detailPanel.classList.contains('hidden');
+  detailPanel.classList.toggle('hidden', !show);
+  btnDetail.setAttribute('aria-expanded', String(show));
+  btnDetail.textContent = show ? 'Hide Details' : 'Show Details';
+  menuDialog.close();
+  if (show) {
+    timelineChart.draw();
+    detailPanel.scrollIntoView({ block: 'nearest' });
+  }
 });
 
 // Drag & Drop Support
@@ -432,8 +463,8 @@ dropZone.addEventListener('drop', (e) => {
   } else if (sidecarFile) {
     handleSidecarFile(sidecarFile);
   } else {
-    setStatus('warn', 'Unsupported file type');
-    showAlert('Unsupported file', 'Please drop an .MP4/.MOV video file or an .SRT / .GPX telemetry file.');
+    setStatus('warn', 'Unsupported file');
+    showAlert('Unsupported file', 'Use .MP4, .MOV, .SRT, or .GPX.');
   }
 });
 
@@ -442,10 +473,11 @@ btnFollow.addEventListener('click', () => {
   const next = !mapSync.followDrone;
   mapSync.setFollowDrone(next);
   btnFollow.classList.toggle('active', next);
-  btnFollow.textContent = `Follow Drone: ${next ? 'ON' : 'OFF'}`;
+  btnFollow.setAttribute('aria-pressed', String(next));
 });
 
 btnFitBounds.addEventListener('click', () => {
+  menuDialog.close();
   mapSync.fitBounds();
 });
 
@@ -460,9 +492,8 @@ routeColorSelect.addEventListener('change', (e) => {
 btnEstHeading.addEventListener('click', () => {
   const next = !mapSync.showEstimatedHeading;
   mapSync.setShowEstimatedHeading(next);
-  btnEstHeading.classList.toggle('active', next);
-  btnEstHeading.textContent = `Est. Heading: ${next ? 'ON' : 'OFF'}`;
-  fovSelect.classList.toggle('hidden', !next);
+  btnEstHeading.setAttribute('aria-checked', String(next));
+  fovField.classList.toggle('hidden', !next);
   tiltControlWrap.classList.toggle('hidden', !next);
 });
 
@@ -482,6 +513,6 @@ fovSelect.addEventListener('change', (e) => {
 
 tiltSlider.addEventListener('input', (e) => {
   const deg = parseFloat(e.target.value);
-  tiltLabel.textContent = `Tilt: ${deg}°`;
+  tiltLabel.textContent = `${deg}°`;
   mapSync.setProjectionSettings({ tiltDeg: deg });
 });

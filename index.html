@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap"
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Nunito:wght@700;800&display=swap"
     rel="stylesheet" />
 
   <!-- Leaflet CSS -->
@@ -24,29 +24,25 @@
   <div class="app-shell">
     <!-- Top Header -->
     <header class="topbar">
-      <div class="brand">
-        <div>
-          <h1>Video Telemetry Map</h1>
-          <span class="subtitle">DJI, GoPro (GPMF), NMEA &amp; GPX/SRT Sync</span>
-        </div>
+      <h1>Video Telemetry Map</h1>
+
+      <div id="statusPill" class="status-pill status-idle" role="status">
+        <span class="status-dot"></span>
+        <span id="statusText"></span>
       </div>
 
       <div class="topbar-actions">
-        <div id="statusPill" class="status-pill status-idle">
-          <span class="status-dot"></span>
-          <span id="statusText">Ready: Drop MP4/MOV, SRT or GPX</span>
-        </div>
-
-        <label class="btn btn-primary" for="videoInput">
-          <span>Select Video</span>
-          <input id="videoInput" type="file" accept=".mp4,.mov,video/mp4,video/quicktime" hidden />
-        </label>
-
-        <label class="btn btn-secondary" for="srtInput" title="Load companion .SRT or .GPX file">
-          <span>Load .SRT / .GPX</span>
-          <input id="srtInput" type="file" accept=".srt,.gpx,text/plain,application/gpx+xml" hidden />
-        </label>
+        <button class="btn btn-primary only-wide" type="button" data-pick="videoInput">Select Video</button>
+        <button class="btn btn-ghost btn-icon only-phone" type="button" data-pick="srtInput" aria-label="Load .SRT or .GPX">
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
+        </button>
+        <button id="btnMenu" class="btn btn-ghost btn-icon" type="button" aria-label="Menu" aria-haspopup="dialog">
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.2v.1M8 8v.1M8 12.8v.1" /></svg>
+        </button>
       </div>
+
+      <input id="videoInput" type="file" accept=".mp4,.mov,video/mp4,video/quicktime" hidden />
+      <input id="srtInput" type="file" accept=".srt,.gpx,text/plain,application/gpx+xml" hidden />
     </header>
 
     <!-- Progress Bar -->
@@ -60,123 +56,67 @@
       <section class="panel-left" id="dropZone">
         <!-- Drag & Drop Overlay -->
         <div id="dropOverlay" class="drop-overlay hidden">
-          <div class="drop-overlay-card">
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="17 8 12 3 7 8" />
-              <line x1="12" y1="3" x2="12" y2="15" />
-            </svg>
-            <p>Drop <strong>.MP4 / .MOV</strong>, <strong>.SRT</strong>, or <strong>.GPX</strong> file here</p>
-            <span>Streamed locally in chunks, zero upload, zero RAM overload</span>
-          </div>
+          <p>Drop video, .SRT, or .GPX</p>
         </div>
 
         <!-- Video Stage -->
         <div class="video-stage">
-          <div id="emptyState" class="empty-state">
-            <div class="empty-title-row">
-              <span class="empty-icon-inline" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-                  <polygon points="23 7 16 12 23 17 23 7" />
-                  <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
-                </svg>
-              </span>
-              <h2>Load a Drone or Action Cam Video</h2>
-            </div>
-            <p>
-              Drag &amp; drop an <code>.MP4</code> or <code>.MOV</code> file anywhere here, or click
-              <strong>Select Video</strong> above.
-            </p>
-            <p class="empty-hint">
-              Supports DJI subtitles, GoPro <code>gpmd</code> GPS, NMEA dashcams/drones, or companion
-              <code>.SRT</code> / <code>.GPX</code> files (100% client-side).
-            </p>
-          </div>
+          <button id="emptyState" class="empty-state" type="button" data-pick="videoInput">
+            <svg class="ico ico-lg" viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="1.5" y="3.5" width="9" height="9" rx="1.5" /><path d="M10.5 7l4-2.2v6.4l-4-2.2" />
+            </svg>
+            <span>Drop a video here</span>
+          </button>
 
           <video id="videoPlayer" class="video-player hidden" controls playsinline></video>
-        </div>
-
-        <!-- Camera EXIF Strip (shown only when camera exposure metadata exists) -->
-        <div id="exifStrip" class="exif-strip hidden">
-          <span class="exif-tag">CAM</span>
-          <span id="exifText" class="exif-text mono"></span>
-        </div>
-
-        <!-- Interactive Altitude & Speed Timeline Chart -->
-        <div id="timelineSection" class="timeline-section hidden">
-          <div class="timeline-header">
-            <div class="timeline-legend">
-              <span class="legend-title">Flight Profile</span>
-              <span id="legendAlt" class="legend-item"><i class="dot-alt"></i>Altitude</span>
-              <span id="legendSpd" class="legend-item"><i class="dot-spd"></i>Speed</span>
-              <span id="legendGForce" class="legend-item hidden"><i class="dot-g"></i>G-Force</span>
-            </div>
-            <span id="timelineHover" class="timeline-hover mono">Click chart to seek</span>
-          </div>
-          <canvas id="timelineCanvas" class="timeline-canvas"></canvas>
         </div>
 
         <!-- Alert / Error Banner (e.g. No Subtitle Track) -->
         <div id="alertBanner" class="alert-banner hidden" role="alert">
           <div class="alert-content">
-            <strong id="alertTitle">No embedded GPS track found</strong>
+            <strong id="alertTitle"></strong>
             <p id="alertMessage"></p>
           </div>
-          <label class="btn btn-warning btn-sm" for="srtInput">Load .SRT / .GPX</label>
+          <button class="btn btn-ghost" type="button" data-pick="srtInput">Load .SRT / .GPX</button>
         </div>
 
-        <!-- Live Telemetry HUD Cards -->
-        <div class="hud-section">
-          <div class="hud-header">
-            <h2>Live Telemetry HUD</h2>
-            <span id="trackMeta" class="track-meta">No telemetry loaded</span>
-          </div>
+        <!-- Live Telemetry HUD -->
+        <div class="hud">
+          <dl class="hud-main">
+            <div><dt>Altitude</dt><dd id="hudAlt" class="mono">-</dd></div>
+            <div><dt>Speed</dt><dd id="hudSpeed" class="mono">-</dd></div>
+          </dl>
+          <p id="hudPos" class="hud-pos mono hidden"><span id="hudLat">-</span>, <span id="hudLon">-</span></p>
 
-          <div class="hud-grid">
-            <div class="hud-card">
-              <span class="hud-label">Latitude</span>
-              <span id="hudLat" class="hud-value mono">-</span>
+          <!-- Everything else, opened from the menu -->
+          <div id="detailPanel" class="detail hidden">
+            <!-- Interactive Altitude & Speed Timeline Chart -->
+            <div id="timelineSection" class="timeline-section hidden">
+              <div class="timeline-header">
+                <span id="legendAlt" class="legend-item"><i class="dot-alt"></i>Altitude</span>
+                <span id="legendSpd" class="legend-item"><i class="dot-spd"></i>Speed</span>
+                <span id="legendGForce" class="legend-item hidden"><i class="dot-g"></i>G-Force</span>
+                <span id="timelineHover" class="timeline-hover mono"></span>
+              </div>
+              <canvas id="timelineCanvas" class="timeline-canvas" aria-label="Flight profile, click to seek"></canvas>
             </div>
-            <div class="hud-card">
-              <span class="hud-label">Longitude</span>
-              <span id="hudLon" class="hud-value mono">-</span>
-            </div>
-            <div class="hud-card">
-              <span class="hud-label">Altitude</span>
-              <span id="hudAlt" class="hud-value mono">-</span>
-            </div>
-            <div class="hud-card">
-              <span class="hud-label">Speed</span>
-              <span id="hudSpeed" class="hud-value mono">-</span>
-            </div>
-            <div class="hud-card">
-              <span class="hud-label">Heading</span>
-              <span id="hudHeading" class="hud-value mono">-</span>
-            </div>
-            <div class="hud-card">
-              <span class="hud-label">Satellites</span>
-              <span id="hudSats" class="hud-value mono">-</span>
-            </div>
-            <div id="cardVSpeed" class="hud-card hidden">
-              <span class="hud-label">V.Speed</span>
-              <span id="hudVSpeed" class="hud-value mono">-</span>
-            </div>
-            <div id="cardDist" class="hud-card hidden">
-              <span class="hud-label">Home Dist</span>
-              <span id="hudDist" class="hud-value mono">-</span>
-            </div>
-            <div id="cardGForce" class="hud-card hidden">
-              <span class="hud-label">G-Force</span>
-              <span id="hudGForce" class="hud-value mono">-</span>
-            </div>
-            <div id="cardGyro" class="hud-card hidden">
-              <span class="hud-label">Gyro</span>
-              <span id="hudGyro" class="hud-value mono">-</span>
-            </div>
-            <div class="hud-card">
-              <span class="hud-label">Timestamp</span>
-              <span id="hudTime" class="hud-value mono">00:00.0</span>
-            </div>
+
+            <dl class="hud-list">
+              <div><dt>Time</dt><dd id="hudTime" class="mono">00:00.0</dd></div>
+              <div><dt>Heading</dt><dd id="hudHeading" class="mono">-</dd></div>
+              <div><dt>Satellites</dt><dd id="hudSats" class="mono">-</dd></div>
+              <div id="cardVSpeed" class="hidden"><dt>V.Speed</dt><dd id="hudVSpeed" class="mono">-</dd></div>
+              <div id="cardDist" class="hidden"><dt>Home Dist</dt><dd id="hudDist" class="mono">-</dd></div>
+              <div id="cardGForce" class="hidden"><dt>G-Force</dt><dd id="hudGForce" class="mono">-</dd></div>
+              <div id="cardGyro" class="hidden"><dt>Gyro</dt><dd id="hudGyro" class="mono">-</dd></div>
+              <div><dt>Max Alt</dt><dd id="sumMaxAlt" class="mono">-</dd></div>
+              <div><dt>Max Speed</dt><dd id="sumMaxSpeed" class="mono">-</dd></div>
+              <div id="sumHomeItem" class="hidden"><dt>Max Home</dt><dd id="sumMaxHome" class="mono">-</dd></div>
+              <div><dt>Points</dt><dd id="sumPoints" class="mono">-</dd></div>
+              <div><dt>Pace</dt><dd id="sumPace" class="mono">-</dd></div>
+              <div id="exifStrip" class="hidden"><dt>Camera</dt><dd id="exifText" class="mono"></dd></div>
+              <div><dt>Source</dt><dd id="trackMeta">-</dd></div>
+            </dl>
           </div>
         </div>
       </section>
@@ -185,76 +125,60 @@
       <section class="panel-right">
         <div id="map" class="map-container"></div>
 
-        <!-- Map Floating Controls -->
-        <div class="map-controls">
-          <select id="mapLayerSelect" class="map-select" title="Switch map tile provider">
-            <option value="osm" selected>Map: OpenStreetMap</option>
-            <option value="satellite">Map: Esri Satellite</option>
-            <option value="hybrid">Map: Satellite + Labels</option>
-            <option value="topo">Map: OpenTopoMap</option>
-          </select>
-          <select id="routeColorSelect" class="map-select" title="Route line coloring">
-            <option value="solid">Route: Solid</option>
-            <option value="speed" selected>Route: By Speed</option>
-            <option value="time">Route: By Time</option>
-          </select>
-          <button id="btnFollow" class="map-btn active" type="button" title="Keep map centered on drone">
-            Follow Drone: ON
-          </button>
-          <button id="btnFitBounds" class="map-btn" type="button" title="Zoom to full flight path" disabled>
-            Fit Route
-          </button>
-        </div>
+        <button id="btnFollow" class="btn btn-toggle active map-follow" type="button" aria-pressed="true">Follow Drone</button>
 
-        <!-- Camera Footprint Projection Controls -->
-        <div id="projectionControls" class="projection-controls">
-          <button id="btnEstHeading" class="map-btn" type="button" title="No compass/yaw in file; toggle GPS movement direction prediction" disabled>
-            Est. Heading: OFF
-          </button>
-          <select id="fovSelect" class="map-select hidden" title="Camera lens FOV projection">
-            <option value="auto" selected>FOV: Auto (82° default)</option>
-            <option value="110">FOV: Ultra-Wide (110°)</option>
-            <option value="82">FOV: Wide (82°)</option>
-            <option value="65">FOV: Linear (65°)</option>
-            <option value="30">FOV: Tele (30°)</option>
-            <option value="off">Projection: OFF</option>
-          </select>
-          <label id="tiltControlWrap" class="tilt-control hidden" title="Camera pitch/tilt angle (-90° straight down)">
-            <span id="tiltLabel" class="mono">Tilt: -35°</span>
-            <input id="tiltSlider" type="range" min="-90" max="-10" step="5" value="-35" />
-          </label>
-        </div>
-
-        <!-- Map Route Summary Overlay -->
         <div id="routeSummary" class="route-summary hidden">
-          <div class="summary-item">
-            <span class="summary-label">Points</span>
-            <span id="sumPoints" class="summary-val mono">0</span>
-          </div>
-          <div class="summary-item">
-            <span class="summary-label">Max Alt</span>
-            <span id="sumMaxAlt" class="summary-val mono">-</span>
-          </div>
-          <div class="summary-item">
-            <span class="summary-label">Max Speed</span>
-            <span id="sumMaxSpeed" class="summary-val mono">-</span>
-          </div>
-          <div class="summary-item">
-            <span class="summary-label">Distance</span>
-            <span id="sumDistance" class="summary-val mono">-</span>
-          </div>
-          <div id="sumHomeItem" class="summary-item hidden">
-            <span class="summary-label">Max Home</span>
-            <span id="sumMaxHome" class="summary-val mono">-</span>
-          </div>
-          <div class="summary-item">
-            <span class="summary-label">Pace</span>
-            <span id="sumPace" class="summary-val mono">-</span>
-          </div>
+          <span class="sr-only">Distance</span>
+          <span id="sumDistance" class="mono">-</span>
         </div>
       </section>
     </main>
+
+    <!-- Main button on phones, within thumb reach -->
+    <div class="phone-bar only-phone">
+      <button class="btn btn-primary" type="button" data-pick="videoInput">Select Video</button>
+    </div>
   </div>
+
+  <!-- Menu: popover on wide screens, bottom sheet on phones -->
+  <dialog id="menuDialog" class="menu" aria-label="Menu">
+    <button class="menu-row" type="button" data-pick="srtInput">Load .SRT / .GPX</button>
+    <button id="btnFitBounds" class="menu-row" type="button" disabled>Fit Route</button>
+    <button id="btnDetail" class="menu-row" type="button" aria-expanded="false" aria-controls="detailPanel">Show Details</button>
+
+    <hr />
+
+    <label class="menu-field"><span>Map</span>
+      <select id="mapLayerSelect" class="select">
+        <option value="osm" selected>OpenStreetMap</option>
+        <option value="satellite">Satellite</option>
+        <option value="hybrid">Satellite + Labels</option>
+        <option value="topo">OpenTopoMap</option>
+      </select>
+    </label>
+    <label class="menu-field"><span>Route</span>
+      <select id="routeColorSelect" class="select">
+        <option value="solid">Solid</option>
+        <option value="speed" selected>By Speed</option>
+        <option value="time">By Time</option>
+      </select>
+    </label>
+
+    <button id="btnEstHeading" class="menu-row menu-switch" type="button" role="switch" aria-checked="false" disabled>Est. Heading</button>
+    <label id="fovField" class="menu-field hidden"><span>FOV</span>
+      <select id="fovSelect" class="select">
+        <option value="auto" selected>Auto (82°)</option>
+        <option value="110">Ultra-Wide (110°)</option>
+        <option value="82">Wide (82°)</option>
+        <option value="65">Linear (65°)</option>
+        <option value="30">Tele (30°)</option>
+        <option value="off">Off</option>
+      </select>
+    </label>
+    <label id="tiltControlWrap" class="menu-field hidden"><span>Tilt <span id="tiltLabel" class="mono">-35°</span></span>
+      <input id="tiltSlider" type="range" min="-90" max="-10" step="5" value="-35" />
+    </label>
+  </dialog>
 
   <!-- Libraries (Zero Backend, Zero WASM) -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"

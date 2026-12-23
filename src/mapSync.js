@@ -12,19 +12,19 @@ function lerpColorRgb(c1, c2, t) {
 }
 
 function getSpeedColor(speedKmh, maxSpeedKmh) {
-  if (speedKmh == null || !maxSpeedKmh || maxSpeedKmh <= 0) return '#38bdf8';
+  if (speedKmh == null || !maxSpeedKmh || maxSpeedKmh <= 0) return '#2E5A4C';
   const ratio = Math.max(0, Math.min(1, speedKmh / maxSpeedKmh));
-  // Blue -> Green -> Amber -> Red
-  if (ratio < 0.35) return lerpColorRgb([59, 130, 246], [34, 197, 94], ratio / 0.35);
-  if (ratio < 0.7) return lerpColorRgb([34, 197, 94], [245, 158, 11], (ratio - 0.35) / 0.35);
-  return lerpColorRgb([245, 158, 11], [239, 68, 68], (ratio - 0.7) / 0.3);
+  // Pale sage -> Sage -> Ochre -> Terracotta
+  if (ratio < 0.35) return lerpColorRgb([157, 180, 171], [94, 140, 124], ratio / 0.35);
+  if (ratio < 0.7) return lerpColorRgb([94, 140, 124], [181, 137, 56], (ratio - 0.35) / 0.35);
+  return lerpColorRgb([181, 137, 56], [158, 74, 59], (ratio - 0.7) / 0.3);
 }
 
 function getTimeColor(ratio) {
   const r = Math.max(0, Math.min(1, ratio));
-  // Green -> Cyan -> Purple
-  if (r < 0.5) return lerpColorRgb([34, 197, 94], [56, 189, 248], r / 0.5);
-  return lerpColorRgb([56, 189, 248], [168, 85, 247], (r - 0.5) / 0.5);
+  // Sage -> Slate -> Charcoal
+  if (r < 0.5) return lerpColorRgb([157, 180, 171], [86, 99, 107], r / 0.5);
+  return lerpColorRgb([86, 99, 107], [28, 29, 27], (r - 0.5) / 0.5);
 }
 
 function chooseDotIntervalSec(durationSec) {
@@ -313,7 +313,7 @@ export class FlightMapSync {
 
     // Invisible/base polyline for bounds calculation
     this.polyline = L.polyline(latLngs, {
-      color: '#38bdf8',
+      color: '#2E5A4C',
       weight: 3.5,
       opacity: this.routeColorMode === 'solid' ? 0.85 : 0,
       smoothFactor: 1.2,
@@ -332,7 +332,7 @@ export class FlightMapSync {
         const nextIdx = Math.min(points.length - 1, i + segStep);
         const a = points[i];
         const b = points[nextIdx];
-        let color = '#38bdf8';
+        let color = '#2E5A4C';
 
         if (this.routeColorMode === 'speed' && hasSpeed) {
           const avgSpd = ((a.speedKmh ?? 0) + (b.speedKmh ?? 0)) / 2;
@@ -364,14 +364,14 @@ export class FlightMapSync {
         html: `
           <div class="dwell-wrap" style="width:${size}px;height:${size}px;">
             <svg viewBox="0 0 40 40" width="${size}" height="${size}">
-              <circle cx="20" cy="20" r="18" fill="rgba(245, 158, 11, 0.12)" stroke="#f59e0b" stroke-width="2" />
+              <circle cx="20" cy="20" r="18" fill="rgba(181, 137, 56, 0.12)" stroke="#B58938" stroke-width="2" />
               <circle
                 class="dwell-pie-arc"
                 cx="20"
                 cy="20"
                 r="${pieRadius}"
                 fill="none"
-                stroke="rgba(245, 158, 11, 0.52)"
+                stroke="rgba(181, 137, 56, 0.52)"
                 stroke-width="18"
                 stroke-dasharray="${circumference.toFixed(2)}"
                 stroke-dashoffset="${circumference.toFixed(2)}"
@@ -433,14 +433,14 @@ export class FlightMapSync {
             <svg class="drone-fov-svg" width="64" height="64" viewBox="0 0 64 64">
               <defs>
                 <linearGradient id="fovGrad" x1="0" y1="1" x2="0" y2="0">
-                  <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.55" />
-                  <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.02" />
+                  <stop offset="0%" stop-color="#2E5A4C" stop-opacity="0.55" />
+                  <stop offset="100%" stop-color="#2E5A4C" stop-opacity="0.02" />
                 </linearGradient>
               </defs>
               <!-- Translucent camera FOV cone pointing North (0 deg) -->
               <path d="M32 32 L16 6 A28 28 0 0 1 48 6 Z" fill="url(#fovGrad)" />
               <!-- Direction arrow tip -->
-              <polygon points="32,16 27,25 32,22 37,25" fill="#ffffff" stroke="#0284c7" stroke-width="1" />
+              <polygon points="32,16 27,25 32,22 37,25" fill="#ffffff" stroke="#2E5A4C" stroke-width="1" />
             </svg>
           </div>
           <div class="drone-core"></div>
@@ -457,16 +457,16 @@ export class FlightMapSync {
 
     // Ground Footprint Polygon + Sightline + Center Reticle
     this.footprintPolygon = L.polygon([], {
-      color: '#38bdf8',
+      color: '#2E5A4C',
       weight: 1.5,
       dashArray: '5, 5',
-      fillColor: '#38bdf8',
+      fillColor: '#2E5A4C',
       fillOpacity: 0.12,
       interactive: false,
     }).addTo(this.routeLayerGroup);
 
     this.sightLine = L.polyline([], {
-      color: '#7dd3fc',
+      color: '#9DB4AB',
       weight: 1.5,
       dashArray: '3, 5',
       opacity: 0.7,
@@ -477,7 +477,7 @@ export class FlightMapSync {
       radius: 3.5,
       color: '#ffffff',
       weight: 1.5,
-      fillColor: '#38bdf8',
+      fillColor: '#2E5A4C',
       fillOpacity: 0.9,
       interactive: false,
     }).addTo(this.routeLayerGroup);
@@ -485,10 +485,10 @@ export class FlightMapSync {
     // GoPro GPS Accuracy Ring (shown only when GPSP DOP is present)
     this.accuracyCircle = L.circle([first.lat, first.lon], {
       radius: 0,
-      color: '#38bdf8',
+      color: '#2E5A4C',
       weight: 1,
       opacity: 0,
-      fillColor: '#38bdf8',
+      fillColor: '#2E5A4C',
       fillOpacity: 0,
       interactive: false,
     }).addTo(this.routeLayerGroup);
@@ -503,9 +503,9 @@ export class FlightMapSync {
   _addClickableMarker(pt, isStart = false, isEnd = false) {
     const marker = L.circleMarker([pt.lat, pt.lon], {
       radius: isStart || isEnd ? 5.5 : 4,
-      color: isStart ? '#22c55e' : isEnd ? '#ef4444' : '#7dd3fc',
+      color: isStart ? '#5E8C7C' : isEnd ? '#9E4A3B' : '#9DB4AB',
       weight: 1.5,
-      fillColor: isStart ? '#22c55e' : isEnd ? '#ef4444' : '#0284c7',
+      fillColor: isStart ? '#5E8C7C' : isEnd ? '#9E4A3B' : '#2E5A4C',
       fillOpacity: 0.85,
     }).addTo(this.routeLayerGroup);
 

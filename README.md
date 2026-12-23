@@ -40,7 +40,7 @@ This project is 100% client-side and relies on the following open-source librari
   - **[Esri World Imagery](https://www.esri.com/)** & **Esri Reference** — Satellite imagery and place labels.
   - **[OpenTopoMap](https://opentopomap.org/)** — Topographic and contour terrain tiles.
 - **Typography ([Google Fonts](https://fonts.google.com/)):**
-  - **Instrument Serif**, **DM Sans**, and **IBM Plex Mono**.
+  - **Nunito**, **Inter**, and **IBM Plex Mono**.
 - **Telemetry Specifications:**
   - **[GoPro GPMF](https://github.com/gopro/gpmf-parser)** (`gpmd` binary KLV metadata format).
   - **DJI** subtitle telemetry (`tx3g` / `.SRT`), **NMEA 0183**, and **GPX**.
